@@ -185,7 +185,7 @@ export function VisionAnalyzePage() {
                   startedAt={startedAt}
                   stages={result?.stages}
                   totalMs={result?.elapsedMs}
-                  failed={analyze.isError}
+                  error={analyze.error}
                   onReplayEnd={handleReplayEnd}
                   onOpenLlm={result?.analysisId ? setLlmStage : undefined}
                 />

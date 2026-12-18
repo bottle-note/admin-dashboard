@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
-import { wrapApiResponse } from '@/test/mocks/data';
+import { wrapApiError, wrapApiResponse } from '@/test/mocks/data';
 import { VisionAnalyzePage } from '../VisionAnalyze';
 import { VisionAnalysisListPage } from '../VisionAnalysisList';
 import { VisionRegistrationRequestListPage } from '../VisionRegistrationRequestList';
@@ -25,6 +25,8 @@ const candidates = [
   { alcoholId: 37, korName: '탈리스커 스톰', engName: 'Talisker Storm' },
 ];
 const pageMeta = { page: 0, size: 20, totalPages: 1, totalElements: 1, hasNext: false };
+const RETRY_LATER = /잠시 뒤 다시 분석해 주세요/;
+const RETRY_OTHER_PHOTO = /다른 사진으로 다시 시도해 주세요/;
 
 it('사진을 올리면 단계별 진행을 보여 준 뒤 후보를 보여주고 등록 요청을 남길 수 있다', async () => {
   const user = userEvent.setup();
@@ -408,9 +410,87 @@ it('분석 요청이 서버에 닿지 못하면 특정 단계를 실패로 표�
   await user.click(screen.getByRole('button', { name: '분석하기' }));
 
   const progress = await screen.findByRole('region', { name: '분석 진행 상황' });
-  expect(await within(progress).findByText(/분석 결과를 받지 못했습니다/)).toBeInTheDocument();
+  expect(await within(progress).findByText('네트워크 연결을 확인해주세요.')).toBeInTheDocument();
+  expect(within(progress).getByText(/어느 단계에서 멈췄는지 알 수 없습니다/)).toBeInTheDocument();
+  expect(within(progress).getByText(RETRY_LATER)).toBeInTheDocument();
   // 기다리는 동안의 단계 이동 시간이 지나도 완료나 실패로 바뀌지 않는다
   await new Promise((resolve) => setTimeout(resolve, 1300));
   expect(within(progress).queryByText('실패', { exact: false, selector: 'li *' })).toBeNull();
   expect(screen.queryByRole('region', { name: '분석 결과' })).not.toBeInTheDocument();
 });
+
+it.each([
+  {
+    name: '서버가 사진 크기를 거절하면',
+    response: () =>
+      HttpResponse.json(wrapApiError(413, 'PHOTO_TOO_LARGE', '사진은 4MB 이하여야 합니다.'), {
+        status: 413,
+      }),
+    message: '사진은 4MB 이하여야 합니다.',
+    retryLater: false,
+  },
+  {
+    name: 'nginx가 HTML로 413을 돌려주면',
+    response: () =>
+      HttpResponse.html('<html><body><h1>413 Request Entity Too Large</h1></body></html>', {
+        status: 413,
+      }),
+    message: '보낸 파일이 너무 큽니다.',
+    retryLater: false,
+  },
+  {
+    name: '서버가 사진을 읽지 못하면',
+    response: () =>
+      HttpResponse.json(wrapApiError(422, 'PHOTO_DECODE_FAILED', '사진을 읽을 수 없습니다.'), {
+        status: 422,
+      }),
+    message: '사진을 읽을 수 없습니다.',
+    retryLater: false,
+  },
+  {
+    name: '분석 호출 한도를 넘으면',
+    response: () =>
+      HttpResponse.json(
+        wrapApiError(429, 'ANALYSIS_CALL_LIMIT_EXCEEDED', '관리자별 분석 호출 한도를 넘었습니다.'),
+        { status: 429 }
+      ),
+    message: '관리자별 분석 호출 한도를 넘었습니다.',
+    retryLater: true,
+  },
+  {
+    name: '사진 저장소가 잠시 응답하지 않으면',
+    response: () =>
+      HttpResponse.json(
+        wrapApiError(503, 'PHOTO_STORAGE_FAILED', '분석 사진을 저장하지 못했습니다.'),
+        { status: 503 }
+      ),
+    message: '분석 사진을 저장하지 못했습니다.',
+    retryLater: true,
+  },
+  {
+    name: '게이트웨이가 text로 504를 돌려주면',
+    response: () => HttpResponse.text('upstream request timeout', { status: 504 }),
+    message: '서버 응답 시간이 초과되었습니다.',
+    retryLater: true,
+  },
+])(
+  '$name 진행 표시에 실패 이유와 다시 시도할 방법을 보여 준다',
+  async ({ response, message, retryLater }) => {
+    const user = userEvent.setup();
+    server.use(http.post(`${base}/analyses`, response));
+
+    render(<VisionAnalyzePage />);
+    await user.upload(
+      screen.getByLabelText('라벨 사진'),
+      new File(['jpeg'], 'talisker.jpg', { type: 'image/jpeg' })
+    );
+    await user.click(screen.getByRole('button', { name: '분석하기' }));
+
+    const progress = await screen.findByRole('region', { name: '분석 진행 상황' });
+    expect(await within(progress).findByText(message)).toBeInTheDocument();
+    expect(
+      within(progress).getByText(retryLater ? RETRY_LATER : RETRY_OTHER_PHOTO)
+    ).toBeInTheDocument();
+    expect(within(progress).queryByText(retryLater ? RETRY_OTHER_PHOTO : RETRY_LATER)).toBeNull();
+  }
+);
