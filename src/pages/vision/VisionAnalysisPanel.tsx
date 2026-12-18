@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Trash2 } from 'lucide-react';
 import { DeleteConfirmDialog } from '@/components/common/DeleteConfirmDialog';
+import type { VisionStage } from '@/types/api';
+import { VisionLlmCallDialog } from './VisionLlmCallDialog';
 import { Button } from '@/components/ui/button';
 import {
   useVisionAnalysisDelete,
@@ -15,10 +17,19 @@ import {
 import {
   VISION_OUTCOME_MAP,
   VISION_STAGE_LABELS,
+  VISION_STAGE_LLM,
+  VISION_STAGE_OUTCOME_LABELS,
   allowsRegistrationRequest,
   formatElapsed,
 } from './vision-display';
-import { Field, VisionAlcoholLinks, VisionLabelFields, VisionPhoto } from './vision-shared';
+import {
+  Field,
+  LlmBadge,
+  VisionAlcoholLinks,
+  VisionLabelFields,
+  VisionPanelSkeleton,
+  VisionPhoto,
+} from './vision-shared';
 
 function formatBytes(bytes: number | null) {
   if (bytes == null) return '-';
@@ -36,11 +47,12 @@ interface VisionAnalysisPanelProps {
 export function VisionAnalysisPanel({ analysisId, onDeleted }: VisionAnalysisPanelProps) {
   const navigate = useNavigate();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [llmStage, setLlmStage] = useState<VisionStage | null>(null);
   const { data: analysis, isLoading } = useVisionAnalysisDetail(analysisId);
   const deleteMutation = useVisionAnalysisDelete();
   const registration = useVisionRegistrationCreate();
 
-  if (isLoading) return <p className="py-6 text-center text-muted-foreground">로딩 중...</p>;
+  if (isLoading) return <VisionPanelSkeleton />;
   if (!analysis) {
     return <p className="py-6 text-center text-muted-foreground">분석 기록을 찾을 수 없습니다.</p>;
   }
@@ -50,8 +62,8 @@ export function VisionAnalysisPanel({ analysisId, onDeleted }: VisionAnalysisPan
   );
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
-      <div className="space-y-3">
+    <div className="grid gap-6 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+      <div className="space-y-3 md:sticky md:top-4 md:self-start">
         <VisionPhoto url={analysis.photoUrl} alt="분석한 라벨 사진" />
         <dl className="grid grid-cols-2 gap-4">
           <Field label="크기">
@@ -64,6 +76,34 @@ export function VisionAnalysisPanel({ analysisId, onDeleted }: VisionAnalysisPan
       </div>
 
       <div className="min-w-0 space-y-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          {allowsRegistrationRequest(analysis.outcome) && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10"
+              disabled={registration.isPending}
+              onClick={() =>
+                registration.mutate(analysis.id, {
+                  onSuccess: (request) =>
+                    navigate(`/vision/registration-requests?open=${request.id}`),
+                })
+              }
+            >
+              {registration.isPending ? '요청 중...' : '등록 요청'}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-10"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="mr-2 h-4 w-4" aria-hidden />
+            삭제
+          </Button>
+        </div>
+
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">결과</h3>
           <p className="text-sm text-muted-foreground">
@@ -98,8 +138,13 @@ export function VisionAnalysisPanel({ analysisId, onDeleted }: VisionAnalysisPan
           <VisionLabelFields label={analysis.label} />
         </section>
 
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold">처리 과정</h3>
+        <details className="group space-y-3 rounded-lg border px-4 py-3 [&[open]>summary]:mb-3">
+          <summary className="cursor-pointer select-none text-sm font-semibold marker:text-muted-foreground">
+            처리 과정과 AI 사용량
+            <span className="ml-2 font-normal text-muted-foreground">
+              {formatElapsed(analysis.elapsedMs)}
+            </span>
+          </summary>
           <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
             <Field label="전체 시간">{formatElapsed(analysis.elapsedMs)}</Field>
             <Field label="AI 모델">{analysis.model || '-'}</Field>
@@ -118,49 +163,62 @@ export function VisionAnalysisPanel({ analysisId, onDeleted }: VisionAnalysisPan
           </dl>
           {analysis.stages.length > 0 && (
             <ol className="divide-y rounded-lg border text-sm">
-              {analysis.stages.map((stage, index) => (
-                <li key={`${stage.stage}-${index}`} className="flex items-center gap-3 px-3 py-2">
-                  <span className="min-w-0 flex-1">
-                    {VISION_STAGE_LABELS[stage.stage] ?? stage.stage}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{stage.outcome}</span>
-                  <span className="w-14 text-right font-mono text-xs">
-                    {formatElapsed(stage.elapsedMs)}
-                  </span>
-                </li>
-              ))}
+              {analysis.stages.map((stage, index) => {
+                const llm = stage.stage ? VISION_STAGE_LLM[stage.stage] : undefined;
+                const row = (
+                  <>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {stage.stage
+                        ? (VISION_STAGE_LABELS[stage.stage] ?? stage.stage)
+                        : '알 수 없는 단계'}
+                      {stage.stage && VISION_STAGE_LLM[stage.stage] && (
+                        <LlmBadge name={VISION_STAGE_LLM[stage.stage]!} />
+                      )}
+                    </span>
+                    <span
+                      className={`text-xs ${stage.outcome === 'FAILED' ? 'text-destructive' : 'text-muted-foreground'}`}
+                    >
+                      {stage.outcome
+                        ? (VISION_STAGE_OUTCOME_LABELS[stage.outcome] ?? stage.outcome)
+                        : '-'}
+                    </span>
+                    <span className="w-14 text-right font-mono text-xs">
+                      {formatElapsed(stage.elapsedMs)}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={`${stage.stage}-${index}`}>
+                    {llm && stage.stage ? (
+                      <button
+                        type="button"
+                        onClick={() => setLlmStage(stage.stage)}
+                        aria-label={`${VISION_STAGE_LABELS[stage.stage] ?? stage.stage} 요청과 응답 보기`}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3 px-3 py-2">{row}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           )}
-        </section>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          {allowsRegistrationRequest(analysis.outcome) && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10"
-              disabled={registration.isPending}
-              onClick={() =>
-                registration.mutate(analysis.id, {
-                  onSuccess: (request) =>
-                    navigate(`/vision/registration-requests?open=${request.id}`),
-                })
-              }
-            >
-              {registration.isPending ? '요청 중...' : '등록 요청'}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-10"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-2 h-4 w-4" aria-hidden />
-            삭제
-          </Button>
-        </div>
+          <p className="text-xs text-muted-foreground">
+            LLM 표시가 붙은 단계를 누르면 보낸 요청과 받은 응답을 볼 수 있습니다.
+          </p>
+        </details>
       </div>
+
+      <VisionLlmCallDialog
+        analysisId={analysis.id}
+        stage={llmStage}
+        onOpenChange={(open) => {
+          if (!open) setLlmStage(null);
+        }}
+      />
 
       <DeleteConfirmDialog
         open={deleteOpen}

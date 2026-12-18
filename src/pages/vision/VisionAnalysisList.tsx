@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useVisionAnalysisList } from '@/hooks/useVision';
+import { useVisionAnalysisList, useVisionPrefetch } from '@/hooks/useVision';
 import type { VisionAnalysisListItem, VisionOutcome } from '@/types/api';
 import {
   VISION_OUTCOMES,
@@ -31,12 +31,14 @@ import { VisionSearchBar } from './VisionSearchBar';
 
 function matchSummary(item: VisionAnalysisListItem) {
   if (item.alcohol) return item.alcohol.korName;
-  if (item.candidates.length > 0) return `후보 ${item.candidates.length}개`;
+  const [first, ...rest] = item.candidates;
+  if (first) return rest.length > 0 ? `${first.korName} 외 ${rest.length}개` : first.korName;
   return null;
 }
 
 export function VisionAnalysisListPage() {
   const params = useListParams();
+  const prefetch = useVisionPrefetch();
   const { keyword, outcome, page, size, openId } = params;
   const { data, isLoading } = useVisionAnalysisList({
     keyword: keyword || undefined,
@@ -96,9 +98,10 @@ export function VisionAnalysisListPage() {
               id={item.id}
               open={openId === item.id}
               onToggle={() => params.toggleOpen(item.id)}
+              onPrefetch={() => void prefetch.analysis(item.id)}
               summary={
-                <span className="grid gap-x-4 gap-y-1 md:grid-cols-[56px_96px_minmax(0,1.4fr)_minmax(0,1fr)_72px_176px] md:items-center">
-                  <span className="flex items-center gap-2 md:contents">
+                <span className="grid gap-x-4 gap-y-1 xl:grid-cols-[48px_88px_minmax(0,1.4fr)_minmax(0,1fr)_64px_150px] xl:items-center">
+                  <span className="flex items-center gap-2 xl:contents">
                     <span className="font-mono text-xs text-muted-foreground">#{item.id}</span>
                     <span>
                       <VisionOutcomeBadge outcome={item.outcome} />
@@ -117,8 +120,8 @@ export function VisionAnalysisListPage() {
                   <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
                     {matchSummary(item) ?? <span className="text-muted-foreground">-</span>}
                   </span>
-                  <span className="flex gap-3 text-xs text-muted-foreground md:contents">
-                    <span className="font-mono md:text-right">{formatElapsed(item.elapsedMs)}</span>
+                  <span className="flex gap-3 text-xs text-muted-foreground xl:contents">
+                    <span className="font-mono xl:text-right">{formatElapsed(item.elapsedMs)}</span>
                     <span>{formatDateTime(item.createAt)}</span>
                   </span>
                 </span>

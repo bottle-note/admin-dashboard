@@ -44,15 +44,32 @@ export const VISION_OUTCOME_MAP: Record<
 };
 
 export const VISION_STAGE_LABELS: Record<VisionStage, string> = {
-  ADMISSION: '한도 확인',
-  PREPROCESS: '사진 전처리',
-  LABEL_CACHE: '판독 캐시 확인',
-  PHOTO_GATE: '술병 사진 판정',
-  LABEL_READING: '라벨 판독',
-  EVIDENCE: '단서 추출',
-  CANDIDATE_LOOKUP: '후보 조회',
-  SCORING: '점수 계산',
+  ADMISSION: '분석 한도 확인',
+  PREPROCESS: '사진 크기와 방향 맞추기',
+  LABEL_CACHE: '예전에 읽은 사진인지 확인',
+  PHOTO_GATE: '술병 사진이 맞는지 판단',
+  LABEL_READING: '라벨 글자 읽기',
+  EVIDENCE: '읽은 글자에서 이름 정리',
+  CANDIDATE_LOOKUP: '등록된 술에서 찾기',
+  SCORING: '후보 점수 매기기',
+  CANDIDATE_PICK: '후보 중에서 고르기',
   RECORD: '기록 저장',
+};
+
+/** 단계 결과를 사람이 읽는 말로 바꾼다 */
+export const VISION_STAGE_OUTCOME_LABELS: Record<string, string> = {
+  COMPLETED: '완료',
+  FAILED: '실패',
+  HIT: '예전 결과 사용',
+  MISS: '처음 보는 사진',
+  STOPPED: '여기서 분석 종료',
+};
+
+/** AI 모델을 부르는 단계. 화면에서 어떤 종류의 모델인지 함께 보여 준다 */
+export const VISION_STAGE_LLM: Partial<Record<VisionStage, string>> = {
+  PHOTO_GATE: 'Decision LLM',
+  LABEL_READING: 'Vision LLM',
+  CANDIDATE_PICK: 'Decision LLM',
 };
 
 /** 등록 요청은 후보가 있거나 일치하는 술이 없을 때만 남길 수 있다 */
@@ -76,7 +93,7 @@ export function useListParams() {
   const [urlParams, setUrlParams] = useSearchParams();
   const outcomeParam = urlParams.get('outcome') as VisionOutcome | null;
 
-  const update = (updates: Record<string, string | undefined>) => {
+  const update = (updates: Record<string, string | undefined>, options?: { replace?: boolean }) => {
     const params = new URLSearchParams(urlParams);
     Object.entries(updates).forEach(([key, value]) => {
       if (value === undefined || value === '') params.delete(key);
@@ -84,7 +101,7 @@ export function useListParams() {
     });
     if (params.get('page') === '0') params.delete('page');
     if (params.get('size') === '20') params.delete('size');
-    setUrlParams(params);
+    setUrlParams(params, options);
   };
 
   return {
@@ -100,8 +117,12 @@ export function useListParams() {
       update({ outcome, page: undefined, open: undefined }),
     setPage: (page: number) => update({ page: String(page), open: undefined }),
     setSize: (size: number) => update({ size: String(size), page: undefined, open: undefined }),
+    // 펼치고 접을 때마다 기록이 쌓이면 뒤로 가기가 펼침만 되돌리므로 현재 기록을 바꾼다
     toggleOpen: (id: number) =>
-      update({ open: Number(urlParams.get('open')) === id ? undefined : String(id) }),
-    closeOpen: () => update({ open: undefined }),
+      update(
+        { open: Number(urlParams.get('open')) === id ? undefined : String(id) },
+        { replace: true }
+      ),
+    closeOpen: () => update({ open: undefined }, { replace: true }),
   };
 }

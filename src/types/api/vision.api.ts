@@ -16,6 +16,11 @@ export const VisionApi = {
   analysisDetail: { endpoint: '/admin/api/v1/vision/analyses/:analysisId', method: 'GET' },
   /** 분석 기록 삭제 */
   analysisDelete: { endpoint: '/admin/api/v1/vision/analyses/:analysisId', method: 'DELETE' },
+  /** 분석이 부른 LLM의 요청과 응답 */
+  analysisLlmCalls: {
+    endpoint: '/admin/api/v1/vision/analyses/:analysisId/llm-calls',
+    method: 'GET',
+  },
   /** 등록 요청 생성 */
   registrationCreate: { endpoint: '/admin/api/v1/vision/registration-requests', method: 'POST' },
   /** 등록 요청 목록 조회 */
@@ -50,6 +55,7 @@ export type VisionStage =
   | 'EVIDENCE'
   | 'CANDIDATE_LOOKUP'
   | 'SCORING'
+  | 'CANDIDATE_PICK'
   | 'RECORD';
 
 /** 라벨에서 읽은 내용 */
@@ -73,8 +79,9 @@ export interface VisionAlcohol {
 
 /** 단계별 처리 기록 */
 export interface VisionStageRecord {
-  stage: VisionStage;
-  outcome: string;
+  /** 이 화면이 모르는 이후 버전의 단계면 null */
+  stage: VisionStage | null;
+  outcome: string | null;
   elapsedMs: number;
 }
 
@@ -146,6 +153,25 @@ export interface VisionAnalysisDetail extends VisionAnalysisListItem {
   model: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
+}
+
+/** 분석이 부른 LLM 호출 한 건 */
+export interface VisionLlmCall {
+  /** PHOTO_GATE, LABEL_READING, CANDIDATE_PICK. 이후 버전의 단계일 수 있다 */
+  stage: string;
+  model: string | null;
+  promptVersion: string | null;
+  instructions: string | null;
+  options: Record<string, string> | null;
+  choice: string | null;
+  probabilities: Record<string, number> | null;
+  confidence: number | null;
+  /** 구조화 출력 원문(JSON 문자열). 라벨 판독에만 있다 */
+  output: string | null;
+  failure: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  elapsedMs: number | null;
 }
 
 /** 등록 요청 생성 요청 */

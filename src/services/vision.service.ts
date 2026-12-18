@@ -11,6 +11,7 @@ import {
   type VisionAnalysisListItem,
   type VisionAnalysisResult,
   type VisionAnalysisSearchParams,
+  type VisionLlmCall,
   type VisionPageMeta,
   type VisionPageParams,
   type VisionRegistrationCreateRequest,
@@ -80,6 +81,13 @@ export const visionService = {
     const endpoint = VisionApi.analysisDetail.endpoint.replace(':analysisId', String(analysisId));
     const response = await apiClient.get<VisionAnalysisDetail>(endpoint);
     return response.data;
+  },
+
+  /** 분석이 부른 LLM의 요청과 응답 */
+  analysisLlmCalls: async (analysisId: number): Promise<VisionLlmCall[]> => {
+    const endpoint = VisionApi.analysisLlmCalls.endpoint.replace(':analysisId', String(analysisId));
+    const response = await apiClient.get<VisionLlmCall[]>(endpoint);
+    return response.data ?? [];
   },
 
   /** 분석 기록 삭제 */
