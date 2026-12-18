@@ -2,6 +2,7 @@
  * 라벨 사진 분석 API 훅
  */
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
 import {
@@ -28,6 +29,15 @@ export function useVisionAnalysisDetail(analysisId: number) {
     visionAnalysisKeys.detail(analysisId),
     () => visionService.analysisDetail(analysisId),
     { enabled: analysisId > 0 }
+  );
+}
+
+/** 모달을 열 때만 불러온다. 기록은 바뀌지 않으므로 오래 캐시한다 */
+export function useVisionLlmCalls(analysisId: number, enabled: boolean) {
+  return useApiQuery(
+    [...visionAnalysisKeys.detail(analysisId), 'llm-calls'],
+    () => visionService.analysisLlmCalls(analysisId),
+    { enabled: enabled && analysisId > 0, staleTime: 5 * 60_000 }
   );
 }
 
@@ -58,4 +68,23 @@ export function useVisionRegistrationDetail(registrationId: number) {
     () => visionService.registrationDetail(registrationId),
     { enabled: registrationId > 0 }
   );
+}
+
+/** 목록에서 펼치기 전에 상세를 미리 불러온다 */
+export function useVisionPrefetch() {
+  const queryClient = useQueryClient();
+  return {
+    analysis: (analysisId: number) =>
+      queryClient.prefetchQuery({
+        queryKey: visionAnalysisKeys.detail(analysisId),
+        queryFn: () => visionService.analysisDetail(analysisId),
+        staleTime: 30_000,
+      }),
+    registration: (registrationId: number) =>
+      queryClient.prefetchQuery({
+        queryKey: visionRegistrationKeys.detail(registrationId),
+        queryFn: () => visionService.registrationDetail(registrationId),
+        staleTime: 30_000,
+      }),
+  };
 }

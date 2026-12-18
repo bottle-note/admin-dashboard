@@ -26,7 +26,7 @@ const candidates = [
 ];
 const pageMeta = { page: 0, size: 20, totalPages: 1, totalElements: 1, hasNext: false };
 
-it('사진을 올리면 후보를 보여주고 등록 요청을 남길 수 있다', async () => {
+it('사진을 올리면 단계별 진행을 보여 준 뒤 후보를 보여주고 등록 요청을 남길 수 있다', async () => {
   const user = userEvent.setup();
   let contentType: string | null = null;
   let registrationBody: unknown;
@@ -42,7 +42,16 @@ it('사진을 올리면 후보를 보여주고 등록 요청을 남길 수 있�
           candidates,
           label,
           labelCacheHit: false,
-          stages: [{ stage: 'LABEL_READING', outcome: 'PASSED', elapsedMs: 4200 }],
+          stages: [
+            { stage: 'ADMISSION', outcome: 'COMPLETED', elapsedMs: 3 },
+            { stage: 'PREPROCESS', outcome: 'COMPLETED', elapsedMs: 40 },
+            { stage: 'LABEL_CACHE', outcome: 'MISS', elapsedMs: 2 },
+            { stage: 'PHOTO_GATE', outcome: 'COMPLETED', elapsedMs: 900 },
+            { stage: 'LABEL_READING', outcome: 'COMPLETED', elapsedMs: 4200 },
+            { stage: 'EVIDENCE', outcome: 'COMPLETED', elapsedMs: 1 },
+            { stage: 'CANDIDATE_LOOKUP', outcome: 'COMPLETED', elapsedMs: 60 },
+            { stage: 'SCORING', outcome: 'COMPLETED', elapsedMs: 5 },
+          ],
           elapsedMs: 5100,
         })
       );
@@ -69,7 +78,14 @@ it('사진을 올리면 후보를 보여주고 등록 요청을 남길 수 있�
   );
   await user.click(screen.getByRole('button', { name: '분석하기' }));
 
-  const result = await screen.findByRole('region', { name: '분석 결과' });
+  const progress = await screen.findByRole('region', { name: '분석 진행 상황' });
+  const result = await screen.findByRole('region', { name: '분석 결과' }, { timeout: 3000 });
+  const steps = within(progress).getAllByRole('listitem');
+  expect(steps).toHaveLength(6);
+  expect(within(steps[2]!).getByText('Decision LLM')).toBeInTheDocument();
+  expect(within(steps[3]!).getByText('라벨 글자 읽기')).toBeInTheDocument();
+  expect(within(steps[3]!).getByText('Vision LLM')).toBeInTheDocument();
+  expect(within(steps[3]!).getByText('4.2초')).toBeInTheDocument();
   expect(contentType).toMatch(/^multipart\/form-data; boundary=/);
   expect(within(result).getByText('후보 있음')).toBeInTheDocument();
   expect(within(result).getByRole('link', { name: /탈리스커 스톰/ })).toHaveAttribute(
@@ -86,17 +102,30 @@ it('사진을 올리면 후보를 보여주고 등록 요청을 남길 수 있�
   );
 });
 
-it('지원하지 않는 형식의 사진은 서버에 보내지 않는다', async () => {
+it('이미지가 아닌 파일은 서버에 보내지 않는다', async () => {
   const user = userEvent.setup({ applyAccept: false });
   render(<VisionAnalyzePage />);
 
   await user.upload(
     screen.getByLabelText('라벨 사진'),
-    new File(['png'], 'label.png', { type: 'image/png' })
+    new File(['text'], 'label.txt', { type: 'text/plain' })
   );
 
-  expect(screen.getByText('JPEG 또는 HEIC 사진만 올릴 수 있습니다.')).toBeInTheDocument();
+  expect(await screen.findByText('이미지 파일만 올릴 수 있습니다.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '분석하기' })).toBeDisabled();
+});
+
+it('사진을 고르면 바로 미리보기를 보여 준다', async () => {
+  const user = userEvent.setup();
+  render(<VisionAnalyzePage />);
+
+  await user.upload(
+    screen.getByLabelText('라벨 사진'),
+    new File(['jpeg'], 'talisker.jpg', { type: 'image/jpeg' })
+  );
+
+  expect(screen.getByRole('img', { name: '올린 라벨 사진 미리보기' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: '분석하기' })).toBeEnabled();
 });
 
 it('분석 기록을 누르면 아래로 상세가 펼쳐지고 그 자리에서 삭제할 수 있다', async () => {
@@ -155,6 +184,13 @@ it('분석 기록을 누르면 아래로 상세가 펼쳐지고 그 자리에서
     'https://example.com/photo.jpg'
   );
   expect(screen.getByText('gpt-6-luna')).toBeInTheDocument();
+
+  // 확인창에서 Esc를 누르면 확인창만 닫고 펼친 상세는 그대로 둔다
+  await user.click(screen.getByRole('button', { name: '삭제' }));
+  await screen.findByRole('alertdialog');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
   await user.click(screen.getByRole('button', { name: '삭제' }));
   await user.click(
@@ -230,4 +266,151 @@ it('등록 요청을 누르면 아래로 사진과 위스키 추가 버튼이 �
 
   expect(await screen.findByRole('img', { name: '등록을 요청한 라벨 사진' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '위스키 추가' })).toHaveAttribute('href', '/whisky/new');
+});
+
+it('판독 캐시를 쓴 분석은 술병 확인과 라벨 읽기를 건너뛴 것으로 보여 준다', async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.post(`${base}/analyses`, () =>
+      HttpResponse.json(
+        wrapApiResponse({
+          analysisId: 15,
+          outcome: 'MATCHED',
+          alcohol: candidates[0],
+          candidates: [],
+          label,
+          labelCacheHit: true,
+          stages: [
+            { stage: 'PREPROCESS', outcome: 'COMPLETED', elapsedMs: 30 },
+            { stage: 'LABEL_CACHE', outcome: 'HIT', elapsedMs: 2 },
+            { stage: 'CANDIDATE_LOOKUP', outcome: 'COMPLETED', elapsedMs: 40 },
+          ],
+          elapsedMs: 80,
+        })
+      )
+    )
+  );
+
+  render(<VisionAnalyzePage />);
+  await user.upload(
+    screen.getByLabelText('라벨 사진'),
+    new File(['jpeg'], 'talisker.jpg', { type: 'image/jpeg' })
+  );
+  await user.click(screen.getByRole('button', { name: '분석하기' }));
+
+  await screen.findByRole('region', { name: '분석 결과' }, { timeout: 3000 });
+  const steps = within(screen.getByRole('region', { name: '분석 진행 상황' })).getAllByRole(
+    'listitem'
+  );
+  expect(within(steps[1]!).getByText(/예전 결과 사용/)).toBeInTheDocument();
+  expect(within(steps[2]!).getByText('건너뜀')).toBeInTheDocument();
+  expect(within(steps[3]!).getByText('건너뜀')).toBeInTheDocument();
+});
+
+it('분석이 끝난 뒤 LLM 단계를 누르면 보낸 요청과 받은 응답을 모달로 보여 준다', async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.post(`${base}/analyses`, () =>
+      HttpResponse.json(
+        wrapApiResponse({
+          analysisId: 21,
+          outcome: 'CANDIDATES',
+          alcohol: null,
+          candidates,
+          label,
+          labelCacheHit: false,
+          stages: [
+            { stage: 'PHOTO_GATE', outcome: 'COMPLETED', elapsedMs: 480 },
+            { stage: 'LABEL_READING', outcome: 'COMPLETED', elapsedMs: 1700 },
+            { stage: 'CANDIDATE_LOOKUP', outcome: 'COMPLETED', elapsedMs: 40 },
+          ],
+          elapsedMs: 2300,
+        })
+      )
+    ),
+    http.get(`${base}/analyses/21/llm-calls`, () =>
+      HttpResponse.json(
+        wrapApiResponse([
+          {
+            stage: 'PHOTO_GATE',
+            model: 'gpt-6-luna',
+            promptVersion: '101ee4ac809d7a8f',
+            instructions:
+              '사진 속 주류 병에서 제품 검색에 사용할 라벨 단서를 읽을 수 있는지 판정합니다.',
+            options: { READY: 'READY', NO_BOTTLE: 'NO_BOTTLE' },
+            choice: 'READY',
+            probabilities: { READY: 0.99, NO_BOTTLE: 0.01 },
+            confidence: 0.99,
+            output: null,
+            failure: null,
+            inputTokens: 900,
+            outputTokens: 4,
+            elapsedMs: 480,
+          },
+          {
+            stage: 'LABEL_READING',
+            model: 'gpt-6-luna',
+            promptVersion: '1f86b23bf9c66204',
+            instructions: '사진 속 주류 병의 라벨을 판독합니다.',
+            options: null,
+            choice: null,
+            probabilities: null,
+            confidence: null,
+            output: '{"englishName":"Talisker 10 Year Old"}',
+            failure: null,
+            inputTokens: 1100,
+            outputTokens: 80,
+            elapsedMs: 1700,
+          },
+        ])
+      )
+    )
+  );
+
+  render(<VisionAnalyzePage />);
+  await user.upload(
+    screen.getByLabelText('라벨 사진'),
+    new File(['jpeg'], 'talisker.jpg', { type: 'image/jpeg' })
+  );
+  await user.click(screen.getByRole('button', { name: '분석하기' }));
+  await screen.findByRole('region', { name: '분석 결과' }, { timeout: 3000 });
+
+  await user.click(screen.getByRole('button', { name: '라벨 글자 읽기 요청과 응답 보기' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(
+    await within(dialog).findByText(/"englishName": "Talisker 10 Year Old"/)
+  ).toBeInTheDocument();
+
+  await user.click(within(dialog).getByRole('tab', { name: '요청' }));
+  expect(within(dialog).getByText('사진 속 주류 병의 라벨을 판독합니다.')).toBeInTheDocument();
+
+  await user.keyboard('{ArrowLeft}');
+  expect(within(dialog).getByRole('tab', { name: '응답' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  expect(within(dialog).getByRole('tab', { name: '응답' })).toHaveFocus();
+
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: '라벨 글자 읽기 요청과 응답 보기' })).toHaveFocus();
+});
+
+it('분석 요청이 서버에 닿지 못하면 특정 단계를 실패로 표시하지 않고 안내한다', async () => {
+  const user = userEvent.setup();
+  server.use(http.post(`${base}/analyses`, () => HttpResponse.error()));
+
+  render(<VisionAnalyzePage />);
+  await user.upload(
+    screen.getByLabelText('라벨 사진'),
+    new File(['jpeg'], 'talisker.jpg', { type: 'image/jpeg' })
+  );
+  await user.click(screen.getByRole('button', { name: '분석하기' }));
+
+  const progress = await screen.findByRole('region', { name: '분석 진행 상황' });
+  expect(await within(progress).findByText(/분석 결과를 받지 못했습니다/)).toBeInTheDocument();
+  // 기다리는 동안의 단계 이동 시간이 지나도 완료나 실패로 바뀌지 않는다
+  await new Promise((resolve) => setTimeout(resolve, 1300));
+  expect(within(progress).queryByText('실패', { exact: false, selector: 'li *' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '분석 결과' })).not.toBeInTheDocument();
 });

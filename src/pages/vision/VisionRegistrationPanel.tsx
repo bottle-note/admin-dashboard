@@ -6,18 +6,18 @@ import { Link } from 'react-router';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useVisionRegistrationDetail } from '@/hooks/useVision';
-import { VisionLabelFields, VisionPhoto } from './vision-shared';
+import { VisionLabelFields, VisionPanelSkeleton, VisionPhoto } from './vision-shared';
 
 export function VisionRegistrationPanel({ registrationId }: { registrationId: number }) {
   const { data: request, isLoading } = useVisionRegistrationDetail(registrationId);
 
-  if (isLoading) return <p className="py-6 text-center text-muted-foreground">로딩 중...</p>;
+  if (isLoading) return <VisionPanelSkeleton />;
   if (!request) {
     return <p className="py-6 text-center text-muted-foreground">등록 요청을 찾을 수 없습니다.</p>;
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
+    <div className="grid gap-6 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
       <VisionPhoto url={request.photoUrl} alt="등록을 요청한 라벨 사진" />
 
       <div className="min-w-0 space-y-4">

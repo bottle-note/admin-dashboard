@@ -7,7 +7,7 @@
 import { Inbox } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Pagination } from '@/components/common/Pagination';
-import { useVisionRegistrationList } from '@/hooks/useVision';
+import { useVisionRegistrationList, useVisionPrefetch } from '@/hooks/useVision';
 import { formatDateTime, useListParams } from './vision-display';
 import { VisionExpandableItem } from './vision-shared';
 import { VisionRegistrationPanel } from './VisionRegistrationPanel';
@@ -15,6 +15,7 @@ import { VisionSearchBar } from './VisionSearchBar';
 
 export function VisionRegistrationRequestListPage() {
   const params = useListParams();
+  const prefetch = useVisionPrefetch();
   const { keyword, page, size, openId } = params;
   const { data, isLoading } = useVisionRegistrationList({
     keyword: keyword || undefined,
@@ -48,6 +49,7 @@ export function VisionRegistrationRequestListPage() {
               id={item.id}
               open={openId === item.id}
               onToggle={() => params.toggleOpen(item.id)}
+              onPrefetch={() => void prefetch.registration(item.id)}
               summary={
                 <span className="flex items-center gap-3">
                   {item.photoUrl ? (
