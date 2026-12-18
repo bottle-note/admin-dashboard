@@ -19,3 +19,4 @@ export * from './review.api';
 export * from './mfds-declaration.api';
 export * from './mfds-importer.api';
 export * from './statistics.api';
+export * from './vision.api';

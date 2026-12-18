@@ -22,6 +22,9 @@ import {
   Shapes,
   SlidersHorizontal,
   Merge,
+  ScanSearch,
+  ImageUp,
+  Inbox,
 } from 'lucide-react';
 import type { MenuGroup } from '@/types/menu';
 
@@ -216,6 +219,37 @@ export const menuConfig: MenuGroup[] = [
             label: '수입사 관리',
             icon: Factory,
             path: '/mfds/importers',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'vision',
+    items: [
+      {
+        id: 'vision-management',
+        label: '라벨 사진 분석',
+        icon: ScanSearch,
+        roles: ['ROOT_ADMIN'],
+        children: [
+          {
+            id: 'vision-analyze',
+            label: '사진 분석',
+            icon: ImageUp,
+            path: '/vision/analyze',
+          },
+          {
+            id: 'vision-analysis-list',
+            label: '분석 기록',
+            icon: List,
+            path: '/vision/analyses',
+          },
+          {
+            id: 'vision-registration-request-list',
+            label: '등록 요청',
+            icon: Inbox,
+            path: '/vision/registration-requests',
           },
         ],
       },

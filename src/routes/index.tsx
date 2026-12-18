@@ -42,6 +42,11 @@ import { MfdsDeclarationListPage } from '@/pages/mfds/MfdsDeclarationList';
 import { MfdsDeclarationDetailPage } from '@/pages/mfds/MfdsDeclarationDetail';
 import { MfdsImporterListPage } from '@/pages/mfds/MfdsImporterList';
 import { MfdsImporterDetailPage } from '@/pages/mfds/MfdsImporterDetail';
+import { VisionAnalyzePage } from '@/pages/vision/VisionAnalyze';
+import { VisionAnalysisListPage } from '@/pages/vision/VisionAnalysisList';
+import { VisionAnalysisDetailPage } from '@/pages/vision/VisionAnalysisDetail';
+import { VisionRegistrationRequestListPage } from '@/pages/vision/VisionRegistrationRequestList';
+import { VisionRegistrationRequestDetailPage } from '@/pages/vision/VisionRegistrationRequestDetail';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -415,6 +420,48 @@ export function AppRoutes() {
           element={
             <RoleProtectedRoute roles={['ROOT_ADMIN']}>
               <MfdsImporterDetailPage />
+            </RoleProtectedRoute>
+          }
+        />
+
+        {/* Vision label analysis - ROOT_ADMIN only */}
+        <Route
+          path="vision/analyze"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <VisionAnalyzePage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="vision/analyses"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <VisionAnalysisListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="vision/analyses/:analysisId"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <VisionAnalysisDetailPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="vision/registration-requests"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <VisionRegistrationRequestListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="vision/registration-requests/:registrationId"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <VisionRegistrationRequestDetailPage />
             </RoleProtectedRoute>
           }
         />
