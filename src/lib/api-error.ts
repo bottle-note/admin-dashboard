@@ -20,7 +20,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   UNAUTHORIZED: '인증이 필요합니다.',
   FORBIDDEN: '접근 권한이 없습니다.',
   NOT_FOUND: '요청한 리소스를 찾을 수 없습니다.',
+  PAYLOAD_TOO_LARGE: '보낸 파일이 너무 큽니다.',
+  TOO_MANY_REQUESTS: '요청이 너무 많습니다.',
   INTERNAL_SERVER_ERROR: '서버 오류가 발생했습니다.',
+  BAD_GATEWAY: '서버에서 올바른 응답을 받지 못했습니다.',
+  SERVICE_UNAVAILABLE: '서버를 일시적으로 사용할 수 없습니다.',
+  GATEWAY_TIMEOUT: '서버 응답 시간이 초과되었습니다.',
 
   // 주류(Alcohol) 도메인 에러
   ALCOHOL_ID_REQUIRED: '주류 ID가 필요합니다.',
@@ -173,13 +178,19 @@ export function normalizeError(error: unknown): ApiError | Error {
     }
 
     // HTTP 상태 코드 기반 에러
+    // nginx·Envoy가 직접 돌려준 HTML·text 응답에는 errors가 없어 상태 코드로만 원인을 구분한다
     const status = error.response?.status ?? 500;
     const statusCodeMap: Record<number, string> = {
       400: 'BAD_REQUEST',
       401: 'UNAUTHORIZED',
       403: 'FORBIDDEN',
       404: 'NOT_FOUND',
+      413: 'PAYLOAD_TOO_LARGE',
+      429: 'TOO_MANY_REQUESTS',
       500: 'INTERNAL_SERVER_ERROR',
+      502: 'BAD_GATEWAY',
+      503: 'SERVICE_UNAVAILABLE',
+      504: 'GATEWAY_TIMEOUT',
     };
 
     return new ApiError({

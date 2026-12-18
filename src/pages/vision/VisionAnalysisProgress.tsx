@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, Circle, Loader2, Minus, X } from 'lucide-react';
+import { getErrorMessage, isApiError, type ApiError } from '@/lib/api-error';
 import type { VisionStage, VisionStageRecord } from '@/types/api';
 import { VISION_STAGE_LLM, formatElapsed } from './vision-display';
 import { LlmBadge } from './vision-shared';
@@ -95,6 +96,25 @@ function summarize(step: Step, stages: VisionStageRecord[]): StepResult {
   return { state: 'done', elapsedMs };
 }
 
+const UNKNOWN_STAGE = '분석 결과를 받지 못해 어느 단계에서 멈췄는지 알 수 없습니다.';
+
+/** 실패한 요청을 어떻게 다시 시도하면 되는지 안내한다 */
+function retryAdviceOf(error: Error) {
+  const status = isApiError(error) ? error.code : undefined;
+  // 네트워크 오류·시간 초과(0)와 서버 사정의 오류는 PHOTO_STORAGE_FAILED(503)처럼 PHOTO_ 코드여도 잠시 뒤 다시 하면 된다
+  if (status === 0 || status === 429 || (status !== undefined && status >= 500)) {
+    return `${UNKNOWN_STAGE} 잠시 뒤 다시 분석해 주세요.`;
+  }
+  // 사진 자체를 거절한 오류는 같은 사진으로 다시 보내도 결과가 같다
+  if (
+    (status !== undefined && [400, 413, 415, 422].includes(status)) ||
+    (isApiError(error) && error.primaryCode.startsWith('PHOTO_'))
+  ) {
+    return '같은 사진은 다시 분석해도 결과가 같습니다. 다른 사진으로 다시 시도해 주세요.';
+  }
+  return UNKNOWN_STAGE;
+}
+
 interface VisionAnalysisProgressProps {
   /** 분석 요청을 보낸 시각. 바뀌면 처음부터 다시 진행한다 */
   startedAt: number;
@@ -102,8 +122,8 @@ interface VisionAnalysisProgressProps {
   stages: VisionStageRecord[] | undefined;
   /** 응답의 전체 소요 시간. 동시에 실행한 단계가 있어 단계 시간의 합과 다르다 */
   totalMs: number | undefined;
-  /** 요청이 오류로 끝났는지 */
-  failed: boolean;
+  /** 요청이 오류로 끝났으면 그 오류. 실패 안내는 토스트 대신 여기에서만 보여 준다 */
+  error: ApiError | null;
   /** 실제 단계 기록을 모두 채운 뒤 호출한다 */
   onReplayEnd: () => void;
   /** 끝난 LLM 단계를 누르면 호출한다. 없으면 누를 수 없다 */
@@ -114,10 +134,11 @@ export function VisionAnalysisProgress({
   startedAt,
   stages,
   totalMs,
-  failed,
+  error,
   onReplayEnd,
   onOpenLlm,
 }: VisionAnalysisProgressProps) {
+  const failed = error !== null;
   const [activePhase, setActivePhase] = useState(0);
   const [revealed, setRevealed] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -126,9 +147,10 @@ export function VisionAnalysisProgress({
   const sectionRef = useRef<HTMLElement>(null);
 
   // 좁은 화면에서는 진행 표시가 사진 아래에 있어 보이지 않으므로 화면 안으로 옮긴다
+  // 실패 안내는 토스트 없이 여기에만 나오므로 실패했을 때도 다시 옮긴다
   useEffect(() => {
     if (sectionRef.current) revealInScrollContainer(sectionRef.current);
-  }, [startedAt]);
+  }, [startedAt, failed]);
 
   // 기다리는 동안 보통 걸리는 시간에 맞춰 다음 차례로 넘긴다. 실패하면 더 넘기지 않는다
   useEffect(() => {
@@ -251,15 +273,15 @@ export function VisionAnalysisProgress({
           );
         })}
       </ol>
-      {failed && (
-        <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-          분석 결과를 받지 못했습니다. 어느 단계에서 멈췄는지 알 수 없습니다. 잠시 뒤 다시 분석해
-          주세요.
-        </p>
+      {error && (
+        <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <p className="font-medium">{getErrorMessage(error)}</p>
+          <p>{retryAdviceOf(error)}</p>
+        </div>
       )}
       <p className="sr-only" role="status">
-        {failed
-          ? '분석에 실패했습니다.'
+        {error
+          ? `분석에 실패했습니다. ${getErrorMessage(error)}`
           : finished
             ? '분석을 마쳤습니다.'
             : `${activeTitles.join(', ')} 중입니다.`}

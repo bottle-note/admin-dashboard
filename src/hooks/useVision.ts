@@ -14,6 +14,8 @@ import type { VisionAnalysisSearchParams, VisionPageParams } from '@/types/api';
 
 export function useVisionAnalyze() {
   return useApiMutation(visionService.analyze, {
+    // 분석 진행 표시가 실패 이유와 다시 시도할 방법을 함께 보여 주므로 같은 문구를 토스트로 띄우지 않는다
+    showErrorToast: false,
     invalidateKeys: [visionAnalysisKeys.all],
   });
 }
