@@ -12,5 +12,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // Node 25+ built-in localStorage shadows jsdom's and is undefined without --localstorage-file.
+    execArgv: ['--no-experimental-webstorage'],
   },
 });
