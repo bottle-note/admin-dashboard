@@ -72,9 +72,15 @@ const appliedDefinition = {
   ],
   questions: [
     question(1, 1, '어디서 드세요?', {
-      inputConfig: { allowAny: true, choices: [{ id: 'bar', label: '바에서', value: 'bar' }] },
+      sourceKind: 'ATTRIBUTE',
+      attributeId: 6,
+      inputConfig: { allowAny: true, choices: [{ id: 'bar', label: '바에서', value: '바에서' }] },
     }),
-    question(2, 2, '피트 좋아하세요?', { sourceKind: 'ATTRIBUTE', attributeId: 5 }),
+    question(2, 2, '피트 좋아하세요?', {
+      sourceKind: 'ATTRIBUTE',
+      attributeId: 5,
+      inputConfig: { allowAny: true, choices: [{ id: 'weak', label: '약함', value: '약함' }] },
+    }),
   ],
   transitions: [
     {
@@ -96,11 +102,48 @@ const appliedDefinition = {
   ],
 };
 
+const attribute = (id: number, key: string, displayName: string, allowedValues: string[]) => ({
+  id,
+  key,
+  displayName,
+  groupId: 1,
+  datatype: 'STRING',
+  type: 'KEYWORD',
+  allowedValues,
+  allowMultipleValues: false,
+  unit: null,
+});
+type SaveBody = {
+  expectedLockVersion: number;
+  definition: {
+    startQuestionId: number | null;
+    stages: { id: number; position: number }[];
+    questions: {
+      id: number;
+      stageId: number;
+      title: string;
+      sourceKind: string;
+      attributeId: number | null;
+      inputConfig: { choices?: { id: string; label: string; value: unknown }[] };
+    }[];
+    transitions: {
+      fromQuestionId: number;
+      priority: number;
+      predicate: { operator: string; value?: unknown };
+      targetKind: string;
+      targetQuestionId: number | null;
+    }[];
+  };
+};
+
 let items: ReturnType<typeof item>[];
 let versions: Record<number, ReturnType<typeof version>[]>;
 let definitions: Record<number, unknown>;
 let writes: unknown[];
 let calls: { method: string; url: string; body?: unknown }[];
+let saves: { url: string; body: SaveBody }[];
+let previews: { answers: unknown[] }[];
+let saveConflict = false;
 
 beforeEach(() => {
   Element.prototype.hasPointerCapture = () => false;
@@ -118,15 +161,21 @@ beforeEach(() => {
   definitions = { 102: appliedDefinition };
   writes = [];
   calls = [];
+  saves = [];
+  previews = [];
+  saveConflict = false;
   server.use(
     http.get('/admin/api/v1/alcohols/attribute-groups', () => ok(groups)),
     http.get('/admin/api/v1/alcohols/attributes', () =>
       HttpResponse.json({
         success: true,
         code: 200,
-        data: [{ id: 5, key: 'peat', displayName: '피트 정도', groupId: 1, datatype: 'STRING' }],
+        data: [
+          attribute(5, 'peat', '피트 정도', ['약함', '강함']),
+          attribute(6, 'place', '마시는 곳', ['바에서', '집에서']),
+        ],
         errors: [],
-        meta: { page: 0, size: 100, totalElements: 1, totalPages: 1, hasNext: false },
+        meta: { page: 0, size: 100, totalElements: 2, totalPages: 1, hasNext: false },
       })
     ),
     http.get('/admin/api/v1/tasting/groups', () => ok({ groups: [], families: [] })),
@@ -177,6 +226,60 @@ beforeEach(() => {
       });
       versions[id] = versions[id]!.filter((v) => v.id !== Number(params.version));
       return ok({ id: Number(params.version) });
+    }),
+    http.put(`${base}/:id/versions/:version`, async ({ params, request }) => {
+      const body = (await request.json()) as SaveBody;
+      saves.push({ url: `/${params.id}/versions/${params.version}`, body });
+      if (saveConflict)
+        return HttpResponse.json(
+          { success: false, code: 409, errors: [{ message: '다른 곳에서 먼저 바뀌었습니다.' }] },
+          { status: 409 }
+        );
+      const id = Number(params.id);
+      const versionId = Number(params.version);
+      definitions[versionId] = body.definition;
+      versions[id] = versions[id]!.map((v) =>
+        v.id === versionId ? { ...v, lockVersion: v.lockVersion + 1 } : v
+      );
+      return ok({
+        version: versions[id]!.find((v) => v.id === versionId),
+        definition: body.definition,
+      });
+    }),
+    http.post(`${base}/:id/versions/:version/preview`, async ({ request }) => {
+      const body = (await request.json()) as { answers: { questionId: number }[] };
+      previews.push({ answers: body.answers });
+      const answered = new Set(body.answers.map((a) => a.questionId));
+      const items = answered.has(2)
+        ? []
+        : [
+            {
+              alcoholId: 7,
+              korName: '글렌피딕 12년',
+              engName: null,
+              categoryGroup: 'SINGLE_MALT',
+              korCategory: '싱글 몰트',
+              abv: 40,
+              abvRaw: null,
+              attributes: [],
+            },
+          ];
+      return HttpResponse.json({
+        success: true,
+        code: 200,
+        errors: [],
+        data: {
+          path: answered.has(1) ? [1, 2] : [1],
+          nextQuestionId: null,
+          completed: false,
+          answers: body.answers,
+          discardedQuestionIds: [],
+          contributions: [],
+          viewedQuestionId: null,
+          candidates: { items, totalCount: items.length, attributeDefinitions: [] },
+        },
+        meta: { page: 0, size: 25, totalElements: items.length, totalPages: 1, hasNext: false },
+      });
     }),
     http.post(base, async ({ params, request }) => {
       const body = (await request.json()) as { slot: number; title: string };
@@ -243,7 +346,7 @@ describe('시나리오 탭 · 목록과 상세', () => {
     expect(await primary('새 버전 이어서 편집')).toBeVisible();
 
     const first = await screen.findByRole('row', { name: /어디서 드세요/ });
-    expect(first).toHaveTextContent('위스키 종류');
+    expect(first).toHaveTextContent('마시는 곳');
     expect(first).toHaveTextContent('바에서 → 2 · 그 외 → 끝');
     const second = screen.getByRole('row', { name: /피트 좋아하세요/ });
     expect(second).toHaveTextContent('피트 정도');
@@ -508,5 +611,211 @@ describe('시나리오 탭 · 만들기', () => {
       body: { slot: 1, title: '새 시리즈', code: 'series-next' },
     });
     expect(await scenarioList().findByRole('button', { name: '새 시리즈' })).toBeVisible();
+  });
+});
+
+describe('시나리오 탭 · 질문 편집', () => {
+  const editDraft = async () => {
+    definitions[103] = appliedDefinition;
+    const user = userEvent.setup();
+    open(path + '?scenarioId=10&versionId=103');
+    await screen.findByRole('row', { name: /어디서 드세요/ });
+    return user;
+  };
+  const openQuestion = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
+    await user.click(screen.getByRole('row', { name }));
+    return within(await screen.findByRole('dialog'));
+  };
+  const pick = async (
+    user: ReturnType<typeof userEvent.setup>,
+    dialog: ReturnType<typeof within>,
+    label: string,
+    option: string | RegExp
+  ) => {
+    await user.click(dialog.getByRole('combobox', { name: label }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  };
+  const lastSave = () => saves[saves.length - 1]!.body;
+
+  it('질문 문구를 바꿔 저장하면 그 질문만 바뀐 정의를 바로 저장한다', async () => {
+    const user = await editDraft();
+    const dialog = await openQuestion(user, /어디서 드세요/);
+    const title = dialog.getByRole('textbox', { name: '질문 문구' });
+    await user.clear(title);
+    await user.type(title, '어디서 마셔요?');
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.url).toBe('/10/versions/103');
+    expect(lastSave().expectedLockVersion).toBe(0);
+    expect(lastSave().definition.questions.map((q) => q.title)).toEqual([
+      '어디서 마셔요?',
+      '피트 좋아하세요?',
+    ]);
+    expect(
+      lastSave()
+        .definition.transitions.filter((t) => t.fromQuestionId === 1)
+        .map((t) => [t.predicate.operator, t.targetQuestionId])
+    ).toEqual([
+      ['EQ', 2],
+      ['ALWAYS', null],
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByRole('row', { name: /어디서 마셔요/ })).toBeVisible();
+  });
+
+  it('질문을 추가하면 속성 값 목록으로 보기를 채우고, 사용을 끈 보기는 빼고 새 단계에 저장한다', async () => {
+    const user = await editDraft();
+    await user.click(screen.getByRole('button', { name: '질문 추가' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '새 질문' }));
+    await user.type(dialog.getByRole('textbox', { name: '질문 문구' }), '피트는 얼마나?');
+    await pick(user, dialog, '묻는 것', '피트 정도');
+    expect(dialog.getByRole('checkbox', { name: '약함 사용' })).toBeChecked();
+    await user.click(dialog.getByRole('checkbox', { name: '강함 사용' }));
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    const { questions, stages } = lastSave().definition;
+    expect(stages).toHaveLength(3);
+    const added = questions[2]!;
+    expect(added).toMatchObject({
+      title: '피트는 얼마나?',
+      sourceKind: 'ATTRIBUTE',
+      attributeId: 5,
+      stageId: stages[2]!.id,
+    });
+    expect(added.id).toBeLessThan(0);
+    expect(added.inputConfig.choices).toEqual([
+      { id: expect.any(String), label: '약함', value: '약함' },
+    ]);
+  });
+
+  it('질문이 없는 시나리오에 첫 질문을 추가하면 시작 질문이 된다', async () => {
+    const user = userEvent.setup();
+    open(path + '?scenarioId=20');
+    await user.click(await screen.findByRole('button', { name: '질문 추가' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '새 질문' }));
+    await user.type(dialog.getByRole('textbox', { name: '질문 문구' }), '어떤 종류?');
+    await pick(user, dialog, '묻는 것', '위스키 종류');
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(lastSave().definition.startQuestionId).toBe(lastSave().definition.questions[0]!.id);
+  });
+
+  it('분기를 추가하면 조건 규칙 뒤에 그 외 규칙을 마지막으로 저장한다', async () => {
+    const user = await editDraft();
+    const dialog = await openQuestion(user, /어디서 드세요/);
+    await user.click(dialog.getByRole('checkbox', { name: '집에서 사용' }));
+    await user.click(dialog.getByRole('button', { name: '분기 추가' }));
+    await pick(user, dialog, '분기 2 조건', '집에서');
+    await pick(user, dialog, '분기 2 다음', /피트 좋아하세요/);
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    const rules = lastSave()
+      .definition.transitions.filter((t) => t.fromQuestionId === 1)
+      .sort((a, b) => a.priority - b.priority);
+    expect(rules.map((t) => [t.predicate.operator, t.targetKind, t.targetQuestionId])).toEqual([
+      ['EQ', 'QUESTION', 2],
+      ['EQ', 'QUESTION', 2],
+      ['ALWAYS', 'END', null],
+    ]);
+    const home = lastSave().definition.questions[0]!.inputConfig.choices!.find(
+      (c) => c.label === '집에서'
+    );
+    expect(rules[1]!.predicate.value).toBe(home!.id);
+  });
+
+  it('다음 질문은 뒤 단계 질문과 끝만 고를 수 있고, 그 외 행은 지울 수 없다', async () => {
+    const user = await editDraft();
+    let dialog = await openQuestion(user, /피트 좋아하세요/);
+    await user.click(dialog.getByRole('combobox', { name: '다음 질문' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      '다음 단계로',
+      '끝',
+    ]);
+    await user.keyboard('{Escape}');
+    await user.click(dialog.getByRole('button', { name: '취소' }));
+
+    dialog = await openQuestion(user, /어디서 드세요/);
+    expect(dialog.getByRole('button', { name: '분기 1 삭제' })).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: /그 외.*삭제/ })).toBeNull();
+    await user.click(dialog.getByRole('combobox', { name: '분기 1 다음' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      '2. 피트 좋아하세요?',
+      '끝',
+    ]);
+  });
+
+  it('질문을 삭제하면 그 질문을 가리키던 분기와 빈 단계도 함께 지운다', async () => {
+    const user = await editDraft();
+    const dialog = await openQuestion(user, /피트 좋아하세요/);
+    await user.click(dialog.getByRole('button', { name: '질문 삭제' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: '삭제' })
+    );
+    await waitFor(() => expect(saves).toHaveLength(1));
+    const { questions, stages, transitions, startQuestionId } = lastSave().definition;
+    expect(questions.map((q) => q.id)).toEqual([1]);
+    expect(stages).toEqual([{ id: 1, position: 1 }]);
+    expect(transitions.map((t) => [t.predicate.operator, t.targetQuestionId])).toEqual([
+      ['ALWAYS', null],
+    ]);
+    expect(startQuestionId).toBe(1);
+  });
+
+  it('분기에 쓰인 보기는 사용을 끌 수 없다', async () => {
+    const user = await editDraft();
+    const dialog = await openQuestion(user, /어디서 드세요/);
+    await user.click(dialog.getByRole('checkbox', { name: '바에서 사용' }));
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+    expect(await dialog.findByText('분기에 쓰인 보기는 끌 수 없어요.')).toBeVisible();
+    expect(saves).toEqual([]);
+  });
+
+  it('저장이 충돌하면 안내하고 입력을 남긴 채 Dialog를 유지한다', async () => {
+    saveConflict = true;
+    const user = await editDraft();
+    const dialog = await openQuestion(user, /어디서 드세요/);
+    const title = dialog.getByRole('textbox', { name: '질문 문구' });
+    await user.clear(title);
+    await user.type(title, '보존할 문구');
+    await user.click(dialog.getByRole('button', { name: '저장' }));
+    expect(await dialog.findByText('다른 곳에서 먼저 바뀌었습니다.')).toBeVisible();
+    expect(title).toHaveValue('보존할 문구');
+  });
+
+  it('게시된 버전은 질문을 고칠 수 없다', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('row', { name: /어디서 드세요/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('시나리오 탭 · 미리보기', () => {
+  it('답을 고르면 후보를 다시 찾고, 0개가 되면 값 연결로 보낸다', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByRole('row', { name: /어디서 드세요/ });
+    await user.click(screen.getByRole('tab', { name: '미리보기' }));
+
+    await user.click(await screen.findByRole('combobox', { name: '1. 어디서 드세요?' }));
+    await user.click(await screen.findByRole('option', { name: '바에서' }));
+    await waitFor(() =>
+      expect(previews[previews.length - 1]!.answers).toEqual([
+        { questionId: 1, kind: 'CHOICE', choiceId: 'bar' },
+      ])
+    );
+    expect(await screen.findByText('후보 1개')).toBeVisible();
+    expect(screen.getByRole('row', { name: /글렌피딕 12년/ })).toBeVisible();
+
+    await user.click(await screen.findByRole('combobox', { name: '2. 피트 좋아하세요?' }));
+    await user.click(await screen.findByRole('option', { name: '약함' }));
+    expect(await screen.findByText(/2\. 피트 좋아하세요\?에서 후보가 0개가 됐어요/)).toBeVisible();
+    expect(screen.getByRole('link', { name: '값 연결에서 피트 정도 채우기' })).toHaveAttribute(
+      'href',
+      '/attributes/values?groupId=1&attributeId=5'
+    );
   });
 });

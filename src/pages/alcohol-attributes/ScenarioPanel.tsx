@@ -52,17 +52,25 @@ import {
   useAlcoholScenarioDraftCreate,
   useAlcoholScenarioDraftDelete,
   useAlcoholScenarioPublish,
+  useAlcoholScenarioSave,
   useAlcoholScenarioUpdate,
   useAlcoholScenarioVersion,
 } from '@/hooks/useAlcoholScenarios';
 import type { AttributeGroup } from '@/types/api/alcohol-attribute.api';
 import type {
   AlcoholScenario,
+  AlcoholScenarioQuestion,
   AlcoholScenarioVersion,
-  ScenarioDefinition,
 } from '@/types/api/alcohol-scenario.api';
 
+import { TabBar } from '@/components/common/TabBar';
+import { useTastingGroupList } from '@/hooks/useTastingGroups';
+import { CATEGORY_GROUP_LABELS } from '@/types/api';
+
 import { ScenarioOutline } from './ScenarioOutline';
+import { ScenarioPreview } from './ScenarioPreview';
+import { ScenarioQuestionDialog } from './ScenarioQuestionDialog';
+import { knownChoicesOf } from './scenario-question';
 import { scenarioCreateSchema } from './scenario.schema';
 import { ScenarioCodeField } from './variants/a/AttributeScenarioPanel';
 
@@ -95,6 +103,20 @@ export function ScenarioPanel({
   const deleteDraft = useAlcoholScenarioDraftDelete(group.id, scenarioId);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tab, setTab] = useState<'questions' | 'preview'>('questions');
+  // undefined: 닫힘, null: 새 질문
+  const [editing, setEditing] = useState<AlcoholScenarioQuestion | null | undefined>(undefined);
+  const save = useAlcoholScenarioSave(group.id, scenarioId, viewing?.id ?? 0);
+  const tastingGroups = useTastingGroupList();
+  const groupAttributes = (definitions.data ?? []).filter((a) => a.groupId === group.id);
+  const known = (source: string) =>
+    knownChoicesOf(source, groupAttributes, {
+      categories: Object.entries(CATEGORY_GROUP_LABELS).map(([value, label]) => ({ value, label })),
+      tastingGroups: (tastingGroups.data?.groups ?? []).map((g) => ({
+        value: g.code,
+        label: g.name,
+      })),
+    });
 
   if (detail.isError)
     return (
@@ -202,10 +224,59 @@ export function ScenarioPanel({
       ) : !version.data || definitions.isPending ? (
         <p className="py-8 text-center text-sm text-muted-foreground">질문을 불러오는 중…</p>
       ) : (
-        <ScenarioOutline
-          definition={version.data.definition as ScenarioDefinition}
-          attributes={definitions.data ?? []}
-        />
+        <>
+          <TabBar
+            tabs={[
+              { value: 'questions', label: '질문' },
+              { value: 'preview', label: '미리보기' },
+            ]}
+            value={tab}
+            onChange={setTab}
+            ariaLabel="시나리오 내용"
+          />
+          <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {tab === 'questions' ? (
+              <ScenarioOutline
+                definition={version.data.definition}
+                attributes={definitions.data ?? []}
+                onSelect={isDraft ? (question) => setEditing(question) : undefined}
+                onAdd={isDraft ? () => setEditing(null) : undefined}
+              />
+            ) : (
+              <ScenarioPreview
+                key={version.data.version.lockVersion}
+                groupId={group.id}
+                scenarioId={scenarioId}
+                version={version.data}
+                attributes={definitions.data ?? []}
+              />
+            )}
+          </div>
+          {editing !== undefined && (
+            <ScenarioQuestionDialog
+              definition={version.data.definition}
+              question={editing}
+              attributes={groupAttributes}
+              known={known}
+              saving={save.isPending}
+              error={save.error?.message}
+              onClose={() => {
+                save.reset();
+                setEditing(undefined);
+              }}
+              onSave={(definition) =>
+                save.mutate(
+                  { expectedLockVersion: version.data!.version.lockVersion, definition },
+                  {
+                    onSuccess: () => setEditing(undefined),
+                    // 다른 곳에서 바뀌었으면 최신 lockVersion을 다시 받아 둔다. 입력은 Dialog에 남는다.
+                    onError: () => void version.refetch(),
+                  }
+                )
+              }
+            />
+          )}
+        </>
       )}
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
