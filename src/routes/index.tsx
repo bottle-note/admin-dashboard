@@ -22,6 +22,8 @@ import { TastingGroupListPage } from '@/pages/tasting-groups/TastingGroupList';
 import { AlcoholAttributeVariantA } from '@/pages/alcohol-attributes/variants/a/AlcoholAttributeVariantA';
 import { AttributeListPage } from '@/pages/alcohol-attributes/AttributeList';
 import { AttributeDetailPage } from '@/pages/alcohol-attributes/AttributeDetail';
+import { ScenarioListPage } from '@/pages/alcohol-attributes/ScenarioList';
+import { ScenarioDetailPage } from '@/pages/alcohol-attributes/ScenarioDetail';
 import { AttributeValueListPage } from '@/pages/alcohol-attributes/AttributeValueList';
 import { AlcoholAttributeValuesPage } from '@/pages/alcohol-attributes/AlcoholAttributeValues';
 import { BannerListPage } from '@/pages/banners/BannerList';
@@ -222,6 +224,22 @@ export function AppRoutes() {
           element={
             <RoleProtectedRoute roles={['ROOT_ADMIN']}>
               <AttributeListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="attributes/scenarios"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <ScenarioListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="attributes/scenarios/:scenarioId"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <ScenarioDetailPage />
             </RoleProtectedRoute>
           }
         />

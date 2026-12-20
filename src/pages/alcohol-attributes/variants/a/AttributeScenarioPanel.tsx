@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { GitBranch, Plus, Wine } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { useAttributeGroups, useAttributeDefinitions } from '@/hooks/useAlcoholAttributes';
 import {
   useAlcoholScenarios,
@@ -30,6 +30,7 @@ import { TabBar } from '@/components/common/TabBar';
 import { CATEGORY_GROUP_LABELS } from '@/types/api';
 import type {
   AlcoholScenario,
+  ScenarioDetail,
   ScenarioVersionDetail,
   AlcoholScenarioQuestion,
   ScenarioAnswer,
@@ -42,6 +43,7 @@ import { ScenarioQuestionStage } from './ScenarioQuestionStage';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { scenarioCode } from '../../scenario.schema';
 
 export function AttributeScenarioPanel() {
   const groups = useAttributeGroups();
@@ -233,31 +235,6 @@ function ScenarioSession({
   active: boolean;
 }) {
   const detail = useAlcoholScenarioDetail(groupId, scenario.id, active);
-  const [params, setParams] = useSearchParams();
-  const [localVersion, setLocalVersion] = useState<number | null>(null);
-  const versions = detail.data?.versions ?? [];
-  const requested = active ? Number(params.get('scenarioVersionId')) || localVersion : localVersion;
-  const selected =
-    versions.find((v) => v.id === requested) ??
-    [...versions].reverse().find((v) => v.status === 'DRAFT') ??
-    versions[versions.length - 1];
-  const createDraft = useAlcoholScenarioDraftCreate(groupId, scenario.id);
-  const deleteDraft = useAlcoholScenarioDraftDelete(groupId, scenario.id);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const current = detail.data?.scenario ?? scenario;
-  const hasDraft = versions.some((v) => v.status === 'DRAFT');
-  function selectVersion(id: number | null) {
-    setLocalVersion(id);
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        if (id === null) next.delete('scenarioVersionId');
-        else next.set('scenarioVersionId', String(id));
-        return next;
-      },
-      { replace: true }
-    );
-  }
   if (!active && !detail.data) return null;
   if (detail.isPending)
     return (
@@ -272,12 +249,54 @@ function ScenarioSession({
         retry={() => void detail.refetch()}
       />
     );
+  return <ScenarioEditor detail={detail.data} active={active} />;
+}
+
+export function ScenarioEditor({
+  detail,
+  active,
+  standalone = false,
+}: {
+  detail: ScenarioDetail;
+  active: boolean;
+  standalone?: boolean;
+}) {
+  const { scenario, versions } = detail;
+  const groupId = scenario.groupId;
+  const location = useLocation();
+  const versionParam = standalone ? 'versionId' : 'scenarioVersionId';
+  const [params, setParams] = useSearchParams();
+  const [localVersion, setLocalVersion] = useState<number | null>(null);
+
+  const requested = active ? Number(params.get(versionParam)) || localVersion : localVersion;
+  const selected =
+    versions.find((v) => v.id === requested) ??
+    [...versions].reverse().find((v) => v.status === 'DRAFT') ??
+    versions.find((v) => v.id === scenario.activeVersionId) ??
+    (standalone ? undefined : versions[versions.length - 1]);
+  const createDraft = useAlcoholScenarioDraftCreate(groupId, scenario.id);
+  const deleteDraft = useAlcoholScenarioDraftDelete(groupId, scenario.id);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const hasDraft = versions.some((v) => v.status === 'DRAFT');
+  function selectVersion(id: number | null) {
+    setLocalVersion(id);
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (id === null) next.delete(versionParam);
+        else next.set(versionParam, String(id));
+        return next;
+      },
+      { replace: true, state: location.state }
+    );
+  }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-slate-500">{scenario.title}</span>
-          {detail.data && <ScenarioCodeField groupId={groupId} scenario={detail.data.scenario} />}
+          {!standalone && <span className="text-sm text-slate-500">{scenario.title}</span>}
+          <ScenarioCodeField groupId={groupId} scenario={scenario} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
@@ -293,8 +312,10 @@ function ScenarioSession({
                   {v.versionNo} ·{' '}
                   {v.status === 'DRAFT'
                     ? '초안'
-                    : v.id === current.activeVersionId
-                      ? '게시됨 (앱 적용 중)'
+                    : v.id === scenario.activeVersionId
+                      ? scenario.enabled
+                        ? '게시됨 (앱 적용 중)'
+                        : '게시됨 (노출 꺼짐)'
                       : '게시됨'}
                 </option>
               ))}
@@ -308,7 +329,7 @@ function ScenarioSession({
               onClick={() =>
                 createDraft.mutate(
                   {
-                    expectedScenarioLockVersion: current.lockVersion,
+                    expectedScenarioLockVersion: scenario.lockVersion,
                     sourceVersionId: selected.id,
                   },
                   { onSuccess: (data) => selectVersion(data.version.id) }
@@ -348,7 +369,7 @@ function ScenarioSession({
                 deleteDraft.mutate(
                   {
                     versionId: selected.id,
-                    expectedScenarioLockVersion: current.lockVersion,
+                    expectedScenarioLockVersion: scenario.lockVersion,
                     expectedLockVersion: selected.lockVersion,
                   },
                   { onSuccess: () => selectVersion(null) }
@@ -365,7 +386,7 @@ function ScenarioSession({
           key={v.id}
           groupId={groupId}
           scenarioId={scenario.id}
-          scenarioLockVersion={detail.data?.scenario.lockVersion ?? scenario.lockVersion}
+          scenarioLockVersion={scenario.lockVersion}
           versionId={v.id}
           active={active && selected?.id === v.id}
         />
@@ -375,14 +396,7 @@ function ScenarioSession({
   );
 }
 
-const codeSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(1, '코드를 입력하세요.')
-    .max(64, '코드는 64자 이하로 입력하세요.')
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, '영문 소문자, 숫자, 하이픈(-)만 사용할 수 있습니다.'),
-});
+const codeSchema = z.object({ code: scenarioCode });
 
 function ScenarioCodeField({ groupId, scenario }: { groupId: number; scenario: AlcoholScenario }) {
   const update = useAlcoholScenarioUpdate(groupId, scenario.id);

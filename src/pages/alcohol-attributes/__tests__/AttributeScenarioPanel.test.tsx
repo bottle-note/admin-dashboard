@@ -709,20 +709,21 @@ function mockVersionHistory() {
   };
   let versions: (typeof version | typeof published)[] = [published];
   const drafts: unknown[] = [];
+  const deletedReads: number[] = [];
   const deletes: Record<string, string>[] = [];
   items = [{ ...scenario(), activeVersionId: 51, lockVersion: 3 }];
   server.use(
     http.get(`${base}/:scenarioId`, () =>
       HttpResponse.json(wrap({ scenario: items[0], versions }))
     ),
-    http.get(`${base}/:scenarioId/versions/:versionId`, ({ params }) =>
-      HttpResponse.json(
-        wrap({
-          version: versions.find((v) => v.id === Number(params.versionId)),
-          definition: sevenStages(),
-        })
-      )
-    ),
+    http.get(`${base}/:scenarioId/versions/:versionId`, ({ params }) => {
+      const version = versions.find((v) => v.id === Number(params.versionId));
+      if (!version) {
+        deletedReads.push(Number(params.versionId));
+        return HttpResponse.json({ code: 404, errors: [] }, { status: 404 });
+      }
+      return HttpResponse.json(wrap({ version, definition: sevenStages() }));
+    }),
     http.post(`${base}/:scenarioId/versions`, async ({ request }) => {
       drafts.push(await request.json());
       const draft = { ...version, id: 52, versionNo: 2 };
@@ -736,11 +737,11 @@ function mockVersionHistory() {
       return HttpResponse.json(wrap({ id: Number(params.versionId) }));
     })
   );
-  return { drafts, deletes };
+  return { drafts, deletes, deletedReads };
 }
 
 it('게시본을 복제해 새 초안을 만들고, 초안을 삭제하면 게시본으로 돌아간다', async () => {
-  const { drafts, deletes } = mockVersionHistory();
+  const { drafts, deletes, deletedReads } = mockVersionHistory();
   const user = await open();
   const select = await screen.findByLabelText('시나리오 버전');
   expect(
@@ -758,6 +759,7 @@ it('게시본을 복제해 새 초안을 만들고, 초안을 삭제하면 게�
   await user.click(screen.getByRole('button', { name: '초안 삭제' }));
   await user.click(await screen.findByRole('button', { name: '삭제' }));
   await waitFor(() => expect(select).toHaveDisplayValue('1 · 게시됨 (앱 적용 중)'));
+  expect(deletedReads).toEqual([]);
   expect(deletes).toEqual([{ expectedScenarioLockVersion: '4', expectedLockVersion: '0' }]);
 });
 

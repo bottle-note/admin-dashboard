@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/api-client';
 import type {
   AlcoholScenario,
   ScenarioDetail,
+  ScenarioCreateRequest,
   ScenarioVersionDetail,
   ScenarioDefinition,
   ScenarioPreview,
@@ -17,7 +18,7 @@ export const alcoholScenarioService = {
   async list(groupId: number, signal?: AbortSignal) {
     return (await apiClient.get<AlcoholScenario[]>(base(groupId), { signal })).data;
   },
-  create(groupId: number, data: { title: string; slot: number }) {
+  create(groupId: number, data: ScenarioCreateRequest) {
     return apiClient.post<ScenarioDetail>(base(groupId), data);
   },
   update(
