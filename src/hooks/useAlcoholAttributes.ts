@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query';
 import { adminAlcoholService } from '@/services/admin-alcohol.service';
 import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
@@ -12,6 +12,10 @@ import type {
   AlcoholCompoundSearchParams,
   AttributedAlcoholSearchParams,
   AttributeUpdateRequest,
+  AttributeMappingRequest,
+  AttributeMappingResult,
+  AlcoholAttribute,
+  AttributeSearchCondition,
 } from '@/types/api/alcohol-attribute.api';
 
 export function useAlcoholAttributes(params: AttributeSearchParams, enabled = true) {
@@ -50,6 +54,73 @@ export function useAttributeLink() {
 }
 export function useAttributeUnlink() {
   return useApiMutation(service.unlink, mutationOptions);
+}
+
+// 위스키 한 개의 추가·수정·해제를 순서대로 보낸다. 중간에 실패하면 남은 요청은 보내지 않는다.
+export function useAlcoholAttributeValuesSave() {
+  const queryClient = useQueryClient();
+  return useApiMutation(
+    async ({
+      adds,
+      updates,
+      unlinks,
+    }: {
+      adds: AttributeMappingRequest[];
+      updates: { id: number; value: string }[];
+      unlinks: number[];
+    }) => {
+      if (adds.length) await service.link(adds);
+      for (const item of updates) await service.updateMapping(item.id, item.value);
+      for (const id of unlinks) await service.unlink(id);
+    },
+    {
+      ...mutationOptions,
+      successMessage: '값을 저장했습니다.',
+      // 일부만 반영됐을 수 있으므로 실패해도 다시 조회한다.
+      onError: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    }
+  );
+}
+
+// 선택한 항목에 같은 값을 넣는다. 하나만 받는 속성에 이미 값이 있으면 백엔드가 건너뛴다.
+export function useAttributeBulkLink() {
+  return useApiMutation(service.link, {
+    ...mutationOptions,
+    successMessage: ({ added, skipped }: AttributeMappingResult) =>
+      skipped
+        ? `${added}개 연결했습니다. ${skipped}개는 이미 값이 있어 건너뛰었습니다.`
+        : `${added}개 연결했습니다.`,
+  });
+}
+
+/**
+ * 속성 하나의 값 있음·값 없음 수와 값별 항목 수.
+ * facets는 모든 속성의 후보를 섞어 페이지로 주므로, 조건마다 개수(size 1)만 조회한다.
+ */
+export function useAttributeValueCounts(attribute: AlcoholAttribute | null, values: string[]) {
+  const conditions: AttributeSearchCondition[] = attribute
+    ? [
+        { key: attribute.key, operator: 'EXISTS' },
+        { key: attribute.key, operator: 'NOT_EXISTS' },
+        ...values.map((value) => ({ key: attribute.key, operator: 'EQ' as const, value })),
+      ]
+    : [];
+  const results = useQueries({
+    queries: conditions.map((condition) => {
+      const params = { conditions: [condition], linkedOnly: false, page: 0, size: 1 };
+      return {
+        queryKey: keys.compound(params),
+        queryFn: ({ signal }: { signal: AbortSignal }) => service.searchAlcohols(params, signal),
+        select: (data: { meta: { totalElements: number } }) => data.meta.totalElements,
+      };
+    }),
+  });
+  const [linked, empty, ...byValue] = results.map((result) => result.data);
+  return {
+    linked,
+    empty,
+    byValue: new Map(values.map((value, index) => [value, byValue[index]])),
+  };
 }
 
 export function useAttributeAlcoholLookup(keyword: string, page: number, enabled: boolean) {
