@@ -147,12 +147,12 @@ export function ScenarioQuestionDialog({
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
       >
         <DialogHeader>
           <DialogTitle>{question ? `질문 ${numberOf(question.id)}` : '새 질문'}</DialogTitle>
         </DialogHeader>
-        <form id="scenario-question" className="space-y-4" onSubmit={(e) => void submit(e)}>
+        <form id="scenario-question" className="min-w-0 space-y-4" onSubmit={(e) => void submit(e)}>
           <FormField label="질문 문구" htmlFor="question-title" error={errors.title?.message}>
             <Input id="question-title" maxLength={200} {...register('title')} />
           </FormField>
@@ -266,10 +266,10 @@ export function ScenarioQuestionDialog({
             {rules.fields.map((field, index) => (
               <div
                 key={field.key}
-                className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2"
+                className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.5fr)_2.25rem] items-center gap-2"
               >
                 {numeric ? (
-                  <div className="flex gap-2">
+                  <div className="flex min-w-0 gap-2">
                     <Controller
                       control={control}
                       name={`rules.${index}.operator`}
@@ -335,8 +335,8 @@ export function ScenarioQuestionDialog({
                 </Button>
               </div>
             ))}
-            <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
-              <span className="text-sm text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.5fr)_2.25rem] items-center gap-2">
+              <span className="whitespace-nowrap text-sm text-muted-foreground">
                 {rules.fields.length ? '그 외' : ''}
               </span>
               <span className="text-muted-foreground">{rules.fields.length ? '→' : ''}</span>
@@ -354,7 +354,7 @@ export function ScenarioQuestionDialog({
                   />
                 )}
               />
-              <span className="w-9" />
+              <span />
             </div>
             <Button
               type="button"
@@ -443,7 +443,7 @@ function TargetSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label}>
+      <SelectTrigger aria-label={label} className="[&>span]:truncate">
         <SelectValue placeholder="다음 질문 고르기" />
       </SelectTrigger>
       <SelectContent>

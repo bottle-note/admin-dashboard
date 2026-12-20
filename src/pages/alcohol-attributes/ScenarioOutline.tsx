@@ -65,13 +65,13 @@ export function ScenarioOutline({
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
-        <Table className="whitespace-nowrap [&_td]:px-4 [&_th]:px-4">
+        {/* 질문 문구와 분기 요약이 길어서, 이 표만 줄바꿈해 패널 폭 안에 맞춘다 */}
+        <Table className="[&_td]:px-4 [&_td]:align-top [&_th]:px-4">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-20">단계</TableHead>
+              <TableHead className="w-20 whitespace-nowrap">단계</TableHead>
               <TableHead>질문</TableHead>
-              <TableHead>묻는 것</TableHead>
-              <TableHead>다음</TableHead>
+              <TableHead className="w-[32%]">다음</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -83,17 +83,21 @@ export function ScenarioOutline({
                   className={cn(onSelect && 'cursor-pointer hover:bg-muted/50')}
                   onClick={onSelect && (() => onSelect(question))}
                 >
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
                     {firstInStage ? `${stageNumber.get(question.stageId)}단계` : ''}
                   </TableCell>
                   <TableCell>
-                    <span className="mr-2 tabular-nums text-muted-foreground">{index + 1}</span>
-                    <span className="font-medium">{question.title}</span>
+                    <div className="flex gap-2">
+                      <span className="tabular-nums text-muted-foreground">{index + 1}</span>
+                      <div className="min-w-0">
+                        <p className="break-keep font-medium">{question.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {sourceLabel(question, attributes)}
+                        </p>
+                      </div>
+                    </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {sourceLabel(question, attributes)}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="break-keep text-muted-foreground">
                     {ruleSummary(question, definition.transitions, numberOf)}
                   </TableCell>
                 </TableRow>
