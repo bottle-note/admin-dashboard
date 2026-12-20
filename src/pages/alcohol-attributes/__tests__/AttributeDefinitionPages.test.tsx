@@ -80,14 +80,12 @@ const wrap = (data: unknown, total = Array.isArray(data) ? data.length : 1) => (
   meta: { page: 0, size: 20, totalElements: total, totalPages: 1, hasNext: false },
 });
 
-let listRequests: URLSearchParams[] = [];
 let createBody: Record<string, unknown> | null = null;
 let updateBody: Record<string, unknown> | null = null;
 let deleteBody: Record<string, unknown> | null = null;
 
 beforeEach(() => {
   Element.prototype.hasPointerCapture = () => false;
-  listRequests = [];
   createBody = null;
   updateBody = null;
   deleteBody = null;
@@ -95,7 +93,6 @@ beforeEach(() => {
     http.get('/admin/api/v1/alcohols/attribute-groups', () => HttpResponse.json(wrap(groups))),
     http.get(base, ({ request }) => {
       const params = new URL(request.url).searchParams;
-      listRequests.push(params);
       const groupIds = params.getAll('groupIds').map(Number);
       const items = [kind, gift].filter(
         (item) => !groupIds.length || groupIds.includes(item.groupId ?? -1)
@@ -139,7 +136,7 @@ function renderAt(path: string) {
         <Providers>
           <Routes>
             <Route path="/attributes" element={<AttributeListPage />} />
-            <Route path="/attributes/groups" element={<p>그룹 탭</p>} />
+            <Route path="/attributes/values" element={<p>값 연결 탭</p>} />
           </Routes>
           <LocationProbe />
         </Providers>
@@ -160,30 +157,30 @@ describe('위스키 속성 탭', () => {
       'aria-selected',
       'true'
     );
-    ['그룹', '값 연결', '시나리오'].forEach((name) =>
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument()
-    );
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      '속성',
+      '값 연결',
+      '시나리오',
+    ]);
 
-    await user.click(screen.getByRole('tab', { name: '그룹' }));
-    expect(location()).toBe('/attributes/groups');
-    expect(await screen.findByText('그룹 탭')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '값 연결' }));
+    expect(location()).toBe('/attributes/values');
+    expect(await screen.findByText('값 연결 탭')).toBeInTheDocument();
   });
 });
 
 describe('속성 목록', () => {
-  it('그룹을 고르면 URL과 조회 요청에 반영되고, 행을 누르면 그 속성 Sheet가 열린다', async () => {
+  it('왼쪽에서 그룹을 고르면 URL과 목록에 반영되고, 행을 누르면 그 속성 Sheet가 열린다', async () => {
     const user = renderAt('/attributes');
     expect(await screen.findByRole('cell', { name: '바텐더 추천 대상' })).toBeInTheDocument();
     expect(await screen.findByRole('cell', { name: '예/아니오 속성' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('combobox', { name: '그룹' }));
-    await user.click(await screen.findByRole('option', { name: '바텐더 노트' }));
+    await user.click(screen.getByRole('button', { name: /^바텐더 노트 ?1$/ }));
 
     await waitFor(() => expect(location()).toBe('/attributes?groupId=2'));
     await waitFor(() =>
       expect(screen.queryByRole('cell', { name: '바텐더 추천 대상' })).not.toBeInTheDocument()
     );
-    expect(listRequests[listRequests.length - 1]?.getAll('groupIds')).toEqual(['2']);
 
     const row = screen.getByRole('cell', { name: '추천 종류' }).closest('tr')!;
     expect(within(row).getByText('bn_kind')).toBeInTheDocument();

@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
 import { wrapApiResponse, wrapApiError } from '@/test/mocks/data';
-import { AttributeGroupListPage } from '../AttributeGroupList';
+import { AttributeListPage } from '../AttributeList';
 
 const groupsPath = '/admin/api/v1/alcohols/attribute-groups';
 const attributesPath = '/admin/api/v1/alcohols/attributes';
@@ -58,6 +58,9 @@ beforeEach(() => {
       groups = groups.filter((item) => item.id !== Number(params.id));
       return HttpResponse.json(wrapApiResponse({ targetId: Number(params.id) }));
     }),
+    http.get(`${attributesPath}/enums`, () =>
+      HttpResponse.json(wrapApiResponse({ types: [], datatypes: [], providers: [], operators: [] }))
+    ),
     http.get(attributesPath, () =>
       HttpResponse.json(
         wrapApiResponse([attribute(11, 1), attribute(12, 1), attribute(13, null)], {
@@ -72,22 +75,29 @@ beforeEach(() => {
   );
 });
 
-describe('그룹 탭', () => {
-  it('그룹마다 이름·설명·순서·속성 수를 보여준다', async () => {
-    render(<AttributeGroupListPage />);
+const groupButton = (name: RegExp) => screen.findByRole('button', { name });
 
-    const row = await screen.findByRole('row', { name: /바텐더 추천/ });
-    expect(row).toHaveTextContent('추천 화면용');
-    await waitFor(() => expect(within(row).getAllByRole('cell')[3]).toHaveTextContent('2'));
-    expect(
-      within(screen.getByRole('row', { name: /시리즈/ })).getAllByRole('cell')[3]
-    ).toHaveTextContent('0');
+describe('속성 탭 · 그룹 패널', () => {
+  it('그룹마다 속성 수를 보여주고, 미분류를 고르면 그룹 없는 속성만 남긴다', async () => {
+    const user = userEvent.setup();
+    render(<AttributeListPage />);
+
+    expect(await groupButton(/^전체 ?3$/)).toHaveAttribute('aria-current', 'true');
+    expect(await groupButton(/^바텐더 추천 ?2$/)).toBeInTheDocument();
+    expect(await groupButton(/^시리즈 ?0$/)).toBeInTheDocument();
+    await screen.findByRole('cell', { name: '속성 11' });
+
+    await user.click(await groupButton(/^미분류 ?1$/));
+    await waitFor(() =>
+      expect(screen.queryByRole('cell', { name: '속성 11' })).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole('cell', { name: '속성 13' })).toBeInTheDocument();
   });
 
-  it('그룹 추가 Dialog로 만들고, 행을 눌러 이름을 바꾼다', async () => {
+  it('그룹 추가 Dialog로 만들고, 수정 버튼으로 이름을 바꾼다', async () => {
     const user = userEvent.setup();
-    render(<AttributeGroupListPage />);
-    await screen.findByRole('row', { name: /바텐더 추천/ });
+    render(<AttributeListPage />);
+    await groupButton(/^바텐더 추천 ?2$/);
 
     await user.click(screen.getByRole('button', { name: '그룹 추가' }));
     let dialog = await screen.findByRole('dialog', { name: '그룹 추가' });
@@ -101,10 +111,10 @@ describe('그룹 탭', () => {
         body: { name: '바텐더 노트', description: null, displayOrder: 2 },
       })
     );
-    expect(await screen.findByRole('row', { name: /바텐더 노트/ })).toBeInTheDocument();
+    expect(await groupButton(/^바텐더 노트 ?0$/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    await user.click(screen.getByRole('row', { name: /시리즈/ }));
+    await user.click(screen.getByRole('button', { name: '시리즈 수정' }));
     dialog = await screen.findByRole('dialog', { name: '그룹 수정' });
     const name = within(dialog).getByRole('textbox', { name: /^이름/ });
     expect(name).toHaveValue('시리즈');
@@ -122,8 +132,8 @@ describe('그룹 탭', () => {
 
   it('속성이 남아 있는 그룹은 삭제에 실패한 이유를 보여주고 남겨 둔다', async () => {
     const user = userEvent.setup();
-    render(<AttributeGroupListPage />);
-    await user.click(await screen.findByRole('row', { name: /바텐더 추천/ }));
+    render(<AttributeListPage />);
+    await user.click(await screen.findByRole('button', { name: '바텐더 추천 수정' }));
 
     const dialog = await screen.findByRole('dialog', { name: '그룹 수정' });
     await user.click(within(dialog).getByRole('button', { name: '삭제' }));
@@ -135,6 +145,8 @@ describe('그룹 탭', () => {
       '속성이 남아 있는 그룹입니다.'
     );
     expect(calls).toEqual([{ method: 'DELETE', id: 1 }]);
-    expect(screen.getByRole('row', { name: /바텐더 추천/, hidden: true })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^바텐더 추천 ?2$/, hidden: true })
+    ).toBeInTheDocument();
   });
 });

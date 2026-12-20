@@ -1,13 +1,12 @@
 /**
- * 그룹 탭
- * - 그룹마다 이름·설명·순서·속성 수를 보여준다
- * - 추가·수정·삭제는 목록 위 Dialog에서 한다. 속성의 그룹은 속성 Sheet에서 바꾼다
+ * 그룹 추가·수정·삭제 Dialog
+ * - 속성 탭 왼쪽 그룹 패널에서 연다. 속성의 그룹은 속성 Sheet에서 바꾼다
  */
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { z } from 'zod';
 
 import { DeleteConfirmDialog } from '@/components/common/DeleteConfirmDialog';
@@ -22,24 +21,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  useAttributeDefinitions,
   useAttributeGroupCreate,
   useAttributeGroupDelete,
-  useAttributeGroups,
   useAttributeGroupUpdate,
 } from '@/hooks/useAlcoholAttributes';
 import { getErrorMessage } from '@/lib/api-error';
 import type { AttributeGroup } from '@/types/api/alcohol-attribute.api';
-
-import { AttributeTabs } from './AttributeTabs';
 
 const groupSchema = z.object({
   name: z.string().trim().min(1, '이름을 입력하세요.').max(100, '100자 이내로 입력하세요.'),
@@ -48,84 +35,7 @@ const groupSchema = z.object({
 });
 type GroupForm = z.infer<typeof groupSchema>;
 
-export function AttributeGroupListPage() {
-  const groups = useAttributeGroups();
-  const definitions = useAttributeDefinitions();
-  // null: 닫힘, 'new': 추가, 그룹: 수정
-  const [editing, setEditing] = useState<AttributeGroup | 'new' | null>(null);
-
-  const sorted = [...(groups.data ?? [])].sort((a, b) => a.displayOrder - b.displayOrder);
-  const countOf = (id: number) => definitions.data?.filter((item) => item.groupId === id).length;
-  const nextOrder = sorted.length ? Math.max(...sorted.map((item) => item.displayOrder)) + 1 : 0;
-
-  return (
-    <AttributeTabs
-      value="groups"
-      actions={
-        <Button onClick={() => setEditing('new')}>
-          <Plus className="mr-2 h-4 w-4" />
-          그룹 추가
-        </Button>
-      }
-    >
-      <div className="overflow-x-auto rounded-lg border">
-        <Table className="whitespace-nowrap [&_td]:px-4 [&_th]:px-4">
-          <TableHeader>
-            <TableRow>
-              <TableHead>이름</TableHead>
-              <TableHead>설명</TableHead>
-              <TableHead className="text-right">순서</TableHead>
-              <TableHead className="text-right">속성 수</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {groups.isLoading ? (
-              <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                  로딩 중...
-                </TableCell>
-              </TableRow>
-            ) : !sorted.length ? (
-              <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                  등록된 그룹이 없습니다.
-                </TableCell>
-              </TableRow>
-            ) : (
-              sorted.map((group) => (
-                <TableRow
-                  key={group.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => setEditing(group)}
-                >
-                  <TableCell className="font-medium">{group.name}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {group.description || '-'}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{group.displayOrder}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {countOf(group.id) ?? '-'}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      {editing && (
-        <GroupDialog
-          key={editing === 'new' ? 'new' : editing.id}
-          group={editing === 'new' ? null : editing}
-          nextOrder={nextOrder}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </AttributeTabs>
-  );
-}
-
-function GroupDialog({
+export function AttributeGroupDialog({
   group,
   nextOrder,
   onClose,
