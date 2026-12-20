@@ -398,7 +398,13 @@ export function ScenarioEditor({
 
 const codeSchema = z.object({ code: scenarioCode });
 
-function ScenarioCodeField({ groupId, scenario }: { groupId: number; scenario: AlcoholScenario }) {
+export function ScenarioCodeField({
+  groupId,
+  scenario,
+}: {
+  groupId: number;
+  scenario: AlcoholScenario;
+}) {
   const update = useAlcoholScenarioUpdate(groupId, scenario.id);
   const [pending, setPending] = useState<string | null>(null);
   const {

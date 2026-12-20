@@ -22,7 +22,6 @@ import { TastingGroupListPage } from '@/pages/tasting-groups/TastingGroupList';
 import { AlcoholAttributeVariantA } from '@/pages/alcohol-attributes/variants/a/AlcoholAttributeVariantA';
 import { AttributeListPage } from '@/pages/alcohol-attributes/AttributeList';
 import { ScenarioListPage } from '@/pages/alcohol-attributes/ScenarioList';
-import { ScenarioDetailPage } from '@/pages/alcohol-attributes/ScenarioDetail';
 import { AttributeValueListPage } from '@/pages/alcohol-attributes/AttributeValueList';
 import { BannerListPage } from '@/pages/banners/BannerList';
 import { BannerDetailPage } from '@/pages/banners/BannerDetail';
@@ -233,14 +232,7 @@ export function AppRoutes() {
             </RoleProtectedRoute>
           }
         />
-        <Route
-          path="attributes/scenarios/:scenarioId"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <ScenarioDetailPage />
-            </RoleProtectedRoute>
-          }
-        />
+        <Route path="attributes/scenarios/:scenarioId" element={<LegacyScenarioRedirect />} />
         <Route
           path="attributes/values"
           element={
@@ -505,4 +497,14 @@ function LegacyAlcoholValuesRedirect() {
   const next = new URLSearchParams(params);
   next.set('alcoholId', alcoholId ?? '');
   return <Navigate to={`/attributes/values?${next}`} replace />;
+}
+
+/** /attributes/scenarios/:scenarioId → 시나리오 탭 상세 */
+function LegacyScenarioRedirect() {
+  const { scenarioId } = useParams();
+  const [params] = useSearchParams();
+  const next = new URLSearchParams({ scenarioId: scenarioId ?? '' });
+  const versionId = params.get('versionId');
+  if (versionId) next.set('versionId', versionId);
+  return <Navigate to={`/attributes/scenarios?${next}`} replace />;
 }

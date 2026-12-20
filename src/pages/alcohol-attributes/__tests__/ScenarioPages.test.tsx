@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -44,25 +44,91 @@ const version = (id: number, versionNo: number, status = 'DRAFT') => ({
   status,
   lockVersion: 0,
 });
-let items: ReturnType<typeof item>[];
-const versions: Record<number, ReturnType<typeof version>[]> = {
-  10: [version(101, 6, 'PUBLISHED'), version(102, 7, 'PUBLISHED'), version(103, 8)],
-  11: [version(111, 3, 'PUBLISHED')],
-  20: [version(201, 1)],
+const emptyDefinition = {
+  definitionSchemaVersion: 1,
+  startQuestionId: null,
+  stages: [],
+  questions: [],
+  transitions: [],
 };
+const question = (id: number, stageId: number, title: string, extra: object = {}) => ({
+  id,
+  stageId,
+  branchOrder: 0,
+  title,
+  sourceKind: 'CATEGORY',
+  attributeId: null,
+  inputKind: 'SINGLE_CHOICE',
+  inputConfig: { allowAny: true, choices: [] },
+  ...extra,
+});
+// v7(적용 중): 1단계 "어디서 드세요?" → 바에서면 질문 2, 그 외는 끝 / 2단계 "피트 좋아하세요?"
+const appliedDefinition = {
+  definitionSchemaVersion: 1,
+  startQuestionId: 1,
+  stages: [
+    { id: 1, position: 1 },
+    { id: 2, position: 2 },
+  ],
+  questions: [
+    question(1, 1, '어디서 드세요?', {
+      inputConfig: { allowAny: true, choices: [{ id: 'bar', label: '바에서', value: 'bar' }] },
+    }),
+    question(2, 2, '피트 좋아하세요?', { sourceKind: 'ATTRIBUTE', attributeId: 5 }),
+  ],
+  transitions: [
+    {
+      id: 1,
+      fromQuestionId: 1,
+      priority: 0,
+      predicate: { operator: 'EQ', value: 'bar' },
+      targetKind: 'QUESTION',
+      targetQuestionId: 2,
+    },
+    {
+      id: 2,
+      fromQuestionId: 1,
+      priority: 1,
+      predicate: { operator: 'ALWAYS' },
+      targetKind: 'END',
+      targetQuestionId: null,
+    },
+  ],
+};
+
+let items: ReturnType<typeof item>[];
+let versions: Record<number, ReturnType<typeof version>[]>;
+let definitions: Record<number, unknown>;
 let writes: unknown[];
+let calls: { method: string; url: string; body?: unknown }[];
 
 beforeEach(() => {
   Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.scrollIntoView = () => {};
   items = [
     item(10, 1, 1, '취향 추천', 102),
     { ...item(11, 1, 3, '선물 추천', 111), enabled: false },
     item(20, 3, 1, '새 노트'),
   ];
+  versions = {
+    10: [version(101, 6, 'PUBLISHED'), version(102, 7, 'PUBLISHED'), version(103, 8)],
+    11: [version(111, 3, 'PUBLISHED')],
+    20: [version(201, 1)],
+  };
+  definitions = { 102: appliedDefinition };
   writes = [];
+  calls = [];
   server.use(
     http.get('/admin/api/v1/alcohols/attribute-groups', () => ok(groups)),
-    http.get('/admin/api/v1/alcohols/attributes', () => ok([])),
+    http.get('/admin/api/v1/alcohols/attributes', () =>
+      HttpResponse.json({
+        success: true,
+        code: 200,
+        data: [{ id: 5, key: 'peat', displayName: '피트 정도', groupId: 1, datatype: 'STRING' }],
+        errors: [],
+        meta: { page: 0, size: 100, totalElements: 1, totalPages: 1, hasNext: false },
+      })
+    ),
     http.get('/admin/api/v1/tasting/groups', () => ok({ groups: [], families: [] })),
     http.get(base, ({ params }) => ok(items.filter((s) => s.groupId === Number(params.groupId)))),
     http.get(`${base}/:id`, ({ params }) =>
@@ -74,15 +140,44 @@ beforeEach(() => {
     http.get(`${base}/:id/versions/:version`, ({ params }) =>
       ok({
         version: versions[Number(params.id)]?.find((v) => v.id === Number(params.version)),
-        definition: {
-          definitionSchemaVersion: 1,
-          startQuestionId: null,
-          stages: [],
-          questions: [],
-          transitions: [],
-        },
+        definition: definitions[Number(params.version)] ?? emptyDefinition,
       })
     ),
+    http.put(`${base}/:id`, async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      calls.push({ method: 'PUT', url: `/${params.id}`, body });
+      return ok({ ...items.find((s) => s.id === Number(params.id))!, ...body });
+    }),
+    http.post(`${base}/:id/versions/:version/publish`, async ({ params, request }) => {
+      const id = Number(params.id);
+      const versionId = Number(params.version);
+      calls.push({
+        method: 'POST',
+        url: `/${id}/versions/${versionId}/publish`,
+        body: await request.json(),
+      });
+      items = items.map((s) => (s.id === id ? { ...s, activeVersionId: versionId } : s));
+      versions[id] = versions[id]!.map((v) =>
+        v.id === versionId ? { ...v, status: 'PUBLISHED' } : v
+      );
+      return ok({ scenario: items.find((s) => s.id === id), versions: versions[id] });
+    }),
+    http.post(`${base}/:id/versions`, async ({ params, request }) => {
+      const id = Number(params.id);
+      calls.push({ method: 'POST', url: `/${id}/versions`, body: await request.json() });
+      const draft = version(999, 9);
+      versions[id] = [...versions[id]!, draft];
+      return ok({ version: draft, definition: emptyDefinition });
+    }),
+    http.delete(`${base}/:id/versions/:version`, ({ params, request }) => {
+      const id = Number(params.id);
+      calls.push({
+        method: 'DELETE',
+        url: `/${id}/versions/${params.version}${new URL(request.url).search}`,
+      });
+      versions[id] = versions[id]!.filter((v) => v.id !== Number(params.version));
+      return ok({ id: Number(params.version) });
+    }),
     http.post(base, async ({ params, request }) => {
       const body = (await request.json()) as { slot: number; title: string };
       const groupId = Number(params.groupId);
@@ -123,192 +218,295 @@ function open(url = path, root = true) {
   );
 }
 const address = () => screen.getByTestId('url').textContent!;
-const createButton = () => screen.findByRole('button', { name: '시나리오 만들기' });
 const submit = () => screen.getByRole('button', { name: '만들기' });
+const scenarioList = () => within(screen.getByRole('navigation', { name: '시나리오 목록' }));
+const heading = (name: string) => screen.findByRole('heading', { level: 2, name });
+const primary = (name: string) => screen.findByRole('button', { name });
+const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: '시나리오 메뉴' }));
+  return within(await screen.findByRole('menu'));
+};
 
-it('그룹 안에서 시나리오마다 한 행에 적용 버전과 초안을 구분한다', async () => {
-  open();
-  await screen.findByText('v8');
-  const row = within(screen.getByRole('row', { name: /취향 추천/ }));
-  expect(row.getByText('v7')).toBeVisible();
-  expect(row.getByText('v8')).toBeVisible();
-  expect(await screen.findByText(/노출 꺼짐/)).toBeVisible();
-  expect(screen.getByRole('row', { name: /선물 추천/ })).toHaveTextContent('v3');
-  await screen.findByText('v1');
-  expect(
-    within(screen.getByRole('row', { name: /새 노트/ })).getAllByRole('cell')[3]
-  ).toHaveTextContent('—');
-  expect(screen.getAllByRole('row')).toHaveLength(4);
-});
+describe('시나리오 탭 · 목록과 상세', () => {
+  it('그룹별 이름 목록과 첫 시나리오의 적용 중 버전을 보여준다', async () => {
+    open();
+    await heading('취향 추천');
+    ['취향 추천', '선물 추천', '새 노트'].forEach((name) =>
+      expect(scenarioList().getByRole('button', { name })).toBeInTheDocument()
+    );
+    expect(scenarioList().getByRole('button', { name: '취향 추천' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    expect(screen.getByText('앱 적용 중')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '버전' })).toHaveTextContent('v7 · 앱 적용 중');
+    expect(await primary('새 버전 이어서 편집')).toBeVisible();
 
-it('필터 URL로 다시 열면 빈 그룹에 가짜 행을 만들지 않는다', async () => {
-  const user = userEvent.setup();
-  const first = open();
-  await screen.findByText('취향 추천');
-  await user.click(screen.getByRole('combobox', { name: '그룹 필터' }));
-  await user.click(screen.getByRole('option', { name: '시리즈' }));
-  expect(address()).toBe(path + '?groupId=2');
-  const url = address();
-  first.unmount();
-  open(url);
-  expect(await screen.findByText('등록된 시나리오가 없습니다.')).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '그룹 필터' })).toHaveTextContent('시리즈');
-  expect(screen.queryByText('취향 추천')).toBeNull();
-});
+    const first = await screen.findByRole('row', { name: /어디서 드세요/ });
+    expect(first).toHaveTextContent('위스키 종류');
+    expect(first).toHaveTextContent('바에서 → 2 · 그 외 → 끝');
+    const second = screen.getByRole('row', { name: /피트 좋아하세요/ });
+    expect(second).toHaveTextContent('피트 정도');
+    expect(second).toHaveTextContent('다음 단계로');
+    expect(screen.queryByRole('button', { name: /질문 추가/ })).toBeNull();
+  });
 
-it('편집기에서 버전을 바꿔도 전체 목록으로 돌아온다', async () => {
-  const user = userEvent.setup();
-  open();
-  await user.click(await screen.findByText('취향 추천'));
-  const select = await screen.findByLabelText('시나리오 버전');
-  expect(select).toHaveValue('103');
-  await user.selectOptions(select, '102');
-  expect(address()).toBe(path + '/10?groupId=1&versionId=102');
-  await user.click(screen.getByRole('button', { name: '뒤로가기' }));
-  expect(address()).toBe(path);
-  expect(await screen.findByText('새 노트')).toBeVisible();
-});
-
-it.each(['  new-code  ', '   '])(
-  '비활성 시나리오도 자리를 차지하고 빈 번호에 한 번만 생성한다 (코드 "%s")',
-  async (code) => {
+  it('버전 드롭다운으로 이전 버전을 읽기 전용으로 본다', async () => {
     const user = userEvent.setup();
-    open(path + '?groupId=3');
-    await screen.findByText('새 노트');
-    await user.click(await createButton());
-    const dialog = within(await screen.findByRole('dialog'));
-    await user.click(dialog.getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: /추천.*2 \/ 3/ }));
-    await user.type(dialog.getByLabelText(/이름/), '  입문 추천  ');
-    await user.type(dialog.getByLabelText(/코드/), code);
-    await user.click(submit());
-    expect(await screen.findByLabelText('시나리오 버전')).toHaveValue('301');
-    expect(writes).toEqual([
-      {
-        groupId: 1,
-        body: { title: '입문 추천', slot: 2, ...(code.trim() ? { code: 'new-code' } : {}) },
-      },
+    open();
+    await heading('취향 추천');
+    await user.click(screen.getByRole('combobox', { name: '버전' }));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'v8 · 새 버전',
+      'v7 · 앱 적용 중',
+      'v6',
     ]);
-    expect(address()).toBe(path + '/30?groupId=1&versionId=301');
-    await user.click(screen.getByRole('button', { name: '뒤로가기' }));
-    expect(address()).toBe(path + '?groupId=3');
-  }
-);
+    await user.click(screen.getByRole('option', { name: 'v6' }));
+    expect(address()).toBe(path + '?scenarioId=10&versionId=101');
+    expect(await screen.findByText('이전 버전')).toBeVisible();
+    expect(await primary('새 버전 이어서 편집')).toBeVisible();
+  });
 
-it('가득 차거나 조회에 실패한 그룹은 선택할 수 없다', async () => {
-  items.push(item(12, 1, 2, '기타'));
-  versions[12] = [version(121, 1)];
-  server.use(
-    http.get('/admin/api/v1/attribute/groups/3/scenarios', () =>
-      HttpResponse.json({ code: 500, errors: [] }, { status: 500 })
-    )
-  );
-  const user = userEvent.setup();
-  open(path + '?groupId=1');
-  await screen.findByText('기타');
-  await user.click(await createButton());
-  expect(submit()).toBeDisabled();
-  await user.click(within(screen.getByRole('dialog')).getByRole('combobox'));
-  expect(await screen.findByRole('option', { name: /추천.*3 \/ 3/ })).toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
-  expect(await screen.findByRole('option', { name: /노트.*조회 실패/ })).toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
-  expect(writes).toEqual([]);
+  it('새 버전이 없으면 보고 있는 버전으로 새 버전을 만들고 편집 상태로 바꾼다', async () => {
+    const user = userEvent.setup();
+    open();
+    await heading('취향 추천');
+    await user.click(scenarioList().getByRole('button', { name: '선물 추천' }));
+    expect(address()).toBe(path + '?scenarioId=11');
+    await user.click(await primary('새 버전 만들기'));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          method: 'POST',
+          url: '/11/versions',
+          body: { expectedScenarioLockVersion: 0, sourceVersionId: 111 },
+        },
+      ])
+    );
+    await waitFor(() => expect(address()).toBe(path + '?scenarioId=11&versionId=999'));
+    expect(await screen.findByText('새 버전 편집 중')).toBeVisible();
+    expect(await primary('게시')).toBeVisible();
+  });
+
+  it('새 버전 이어서 편집을 누르면 그 새 버전으로 바뀐다', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await primary('새 버전 이어서 편집'));
+    expect(address()).toBe(path + '?scenarioId=10&versionId=103');
+    expect(await screen.findByText('새 버전 편집 중')).toBeVisible();
+  });
+
+  it('질문이 있는 새 버전을 게시하면 확인 후 게시하고 적용 중 버전으로 돌아온다', async () => {
+    definitions[103] = appliedDefinition;
+    const user = userEvent.setup();
+    open(path + '?scenarioId=10&versionId=103');
+    await screen.findByRole('row', { name: /어디서 드세요/ });
+    await user.click(await primary('게시'));
+    const confirm = within(await screen.findByRole('alertdialog'));
+    expect(confirm.getByText(/앱에 바로 반영/)).toBeVisible();
+    await user.click(confirm.getByRole('button', { name: '게시' }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          method: 'POST',
+          url: '/10/versions/103/publish',
+          body: { expectedScenarioLockVersion: 0, expectedLockVersion: 0 },
+        },
+      ])
+    );
+    await waitFor(() => expect(address()).toBe(path + '?scenarioId=10'));
+    expect(await primary('새 버전 만들기')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '버전' })).toHaveTextContent('v8 · 앱 적용 중');
+  });
+
+  it('한 번도 게시하지 않은 시나리오는 게시 전으로 보이고, 질문이 없으면 게시할 수 없다', async () => {
+    open(path + '?scenarioId=20');
+    await heading('새 노트');
+    expect(screen.getByText('게시 전')).toBeVisible();
+    await waitFor(async () => expect(await primary('게시')).toBeDisabled());
+  });
+
+  it('메뉴에서 앱 노출을 끄고, 이름을 바꾸고, 새 버전을 삭제한다', async () => {
+    const user = userEvent.setup();
+    open();
+    await heading('취향 추천');
+
+    await user.click((await openMenu(user)).getByRole('menuitem', { name: '앱 노출 끄기' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: '끄기' })
+    );
+    await waitFor(() =>
+      expect(calls[0]).toEqual({
+        method: 'PUT',
+        url: '/10',
+        body: { expectedLockVersion: 0, title: '취향 추천', enabled: false },
+      })
+    );
+
+    await user.click((await openMenu(user)).getByRole('menuitem', { name: '설정' }));
+    const settings = within(await screen.findByRole('dialog', { name: '시나리오 설정' }));
+    const name = settings.getByRole('textbox', { name: '이름' });
+    await user.clear(name);
+    await user.type(name, '입문 추천');
+    await user.click(settings.getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(calls[1]).toEqual({
+        method: 'PUT',
+        url: '/10',
+        body: { expectedLockVersion: 0, title: '입문 추천', enabled: true },
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(await primary('새 버전 이어서 편집'));
+    await user.click((await openMenu(user)).getByRole('menuitem', { name: '새 버전 삭제' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: '삭제' })
+    );
+    await waitFor(() =>
+      expect(calls[2]).toEqual({
+        method: 'DELETE',
+        url: '/10/versions/103?expectedScenarioLockVersion=0&expectedLockVersion=0',
+      })
+    );
+    await waitFor(() => expect(address()).toBe(path + '?scenarioId=10'));
+  });
+
+  it('URL로 같은 시나리오·버전을 다시 열고, 예전 편집 주소는 탭 주소로 넘긴다', async () => {
+    const first = open(path + '?scenarioId=20');
+    expect(await heading('새 노트')).toBeVisible();
+    first.unmount();
+    open(path + '/10?groupId=1&versionId=101');
+    await waitFor(() => expect(address()).toBe(path + '?scenarioId=10&versionId=101'));
+    expect(await screen.findByText('이전 버전')).toBeVisible();
+  });
+
+  it('상세 조회에 실패하면 다시 시도로 복원한다', async () => {
+    server.use(
+      http.get(
+        '/admin/api/v1/attribute/groups/1/scenarios/10',
+        () => HttpResponse.json({ code: 500, errors: [] }, { status: 500 }),
+        { once: true }
+      )
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: '다시 시도' }));
+    expect(await heading('취향 추천')).toBeVisible();
+  });
+
+  it.each([path, path + '/10?groupId=1'])('ROOT_ADMIN이 아니면 %s 접근을 차단한다', async (url) => {
+    open(url, false);
+    expect(await screen.findByText('대시보드')).toBeVisible();
+  });
 });
 
-it('동시 생성 충돌 시 사용 현황을 갱신하고 입력을 유지하며 자동으로 재전송하지 않는다', async () => {
-  server.use(
-    http.post(base, async ({ request }) => {
-      writes.push(await request.json());
-      items.push(item(12, 1, 2, '다른 시나리오'));
-      versions[12] = [version(121, 1)];
-      return HttpResponse.json(
-        { success: false, code: 409, errors: [{ message: '이미 사용 중인 자리입니다.' }] },
-        { status: 409 }
-      );
-    })
+describe('시나리오 탭 · 만들기', () => {
+  it.each(['  new-code  ', '   '])(
+    '그룹 ＋에서 그 그룹의 빈 번호에 한 번만 만들고 새 시나리오를 연다 (코드 "%s")',
+    async (code) => {
+      const user = userEvent.setup();
+      open();
+      await heading('취향 추천');
+      await user.click(scenarioList().getByRole('button', { name: '추천에 시나리오 만들기' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      await waitFor(() => expect(dialog.getByRole('combobox')).toHaveTextContent(/추천.*2 \/ 3/));
+      await user.type(dialog.getByLabelText(/이름/), '  입문 추천  ');
+      await user.type(dialog.getByLabelText(/코드/), code);
+      await user.click(submit());
+      await waitFor(() => expect(address()).toBe(path + '?scenarioId=30'));
+      expect(writes).toEqual([
+        {
+          groupId: 1,
+          body: { title: '입문 추천', slot: 2, ...(code.trim() ? { code: 'new-code' } : {}) },
+        },
+      ]);
+      expect(await heading('입문 추천')).toBeVisible();
+      expect(screen.getByText('게시 전')).toBeVisible();
+    }
   );
-  const user = userEvent.setup();
-  open(path + '?groupId=1');
-  await screen.findByText('취향 추천');
-  await user.click(await createButton());
-  const name = screen.getByLabelText(/이름/);
-  await user.type(name, '보존할 이름');
-  await user.click(submit());
-  expect(await screen.findByText('이미 사용 중인 자리입니다.')).toBeVisible();
-  expect(name).toHaveValue('보존할 이름');
-  expect(await screen.findByText(/추천.*3 \/ 3/)).toBeVisible();
-  expect(submit()).toBeDisabled();
-  expect(writes).toHaveLength(1);
-});
 
-it.each([path, path + '/10?groupId=1'])('ROOT_ADMIN이 아니면 %s 접근을 차단한다', async (url) => {
-  open(url, false);
-  expect(await screen.findByText('대시보드')).toBeVisible();
-});
+  it('가득 찬 그룹은 ＋가 비활성이고, 목록 조회에 실패한 그룹은 다시 시도를 보여준다', async () => {
+    items.push(item(12, 1, 2, '기타'));
+    versions[12] = [version(121, 1)];
+    server.use(
+      http.get('/admin/api/v1/attribute/groups/3/scenarios', () =>
+        HttpResponse.json({ code: 500, errors: [] }, { status: 500 })
+      )
+    );
+    open();
+    await heading('취향 추천');
+    expect(scenarioList().getByRole('button', { name: '추천에 시나리오 만들기' })).toBeDisabled();
+    expect(scenarioList().getByRole('button', { name: '노트에 시나리오 만들기' })).toBeDisabled();
+    expect(await scenarioList().findByText(/조회에 실패했습니다/)).toBeVisible();
+    expect(writes).toEqual([]);
+  });
 
-it('코드가 중복되면 이름과 코드를 유지하고 사용자가 수정한 뒤 다시 제출할 수 있다', async () => {
-  server.use(
-    http.post(
-      base,
-      async ({ request }) => {
+  it('동시 생성 충돌 시 사용 현황을 갱신하고 입력을 유지하며 자동으로 재전송하지 않는다', async () => {
+    server.use(
+      http.post(base, async ({ request }) => {
         writes.push(await request.json());
+        items.push(item(12, 1, 2, '다른 시나리오'));
+        versions[12] = [version(121, 1)];
         return HttpResponse.json(
-          {
-            success: false,
-            code: 409,
-            errors: [{ message: '시나리오 코드가 이미 사용 중입니다.' }],
-          },
+          { success: false, code: 409, errors: [{ message: '이미 사용 중인 자리입니다.' }] },
           { status: 409 }
         );
-      },
-      { once: true }
-    )
-  );
-  const user = userEvent.setup();
-  open(path + '?groupId=2');
-  await screen.findByText('등록된 시나리오가 없습니다.');
-  await user.click(await createButton());
-  const dialog = within(screen.getByRole('dialog'));
-  const title = dialog.getByLabelText(/이름/);
-  const code = dialog.getByLabelText(/코드/);
-  await user.type(title, '새 시리즈');
-  await user.type(code, 'series');
-  await user.click(submit());
-  expect(await screen.findByText('시나리오 코드가 이미 사용 중입니다.')).toBeVisible();
-  expect(title).toHaveValue('새 시리즈');
-  expect(code).toHaveValue('series');
-  expect(writes).toHaveLength(1);
-  await user.type(code, '-next');
-  await user.click(submit());
-  expect(await screen.findByLabelText('시나리오 버전')).toHaveValue('301');
-  expect(writes[1]).toEqual({
-    groupId: 2,
-    body: { slot: 1, title: '새 시리즈', code: 'series-next' },
+      })
+    );
+    const user = userEvent.setup();
+    open();
+    await heading('취향 추천');
+    await user.click(scenarioList().getByRole('button', { name: '추천에 시나리오 만들기' }));
+    const name = await screen.findByLabelText(/이름/);
+    await user.type(name, '보존할 이름');
+    await user.click(submit());
+    expect(await screen.findByText('이미 사용 중인 자리입니다.')).toBeVisible();
+    expect(name).toHaveValue('보존할 이름');
+    expect(await screen.findByText(/추천.*3 \/ 3/)).toBeVisible();
+    expect(submit()).toBeDisabled();
+    expect(writes).toHaveLength(1);
   });
-  await user.click(screen.getByRole('button', { name: '뒤로가기' }));
-  expect(await screen.findByRole('link', { name: '새 시리즈' })).toBeVisible();
-});
 
-it('버전 조회가 실패한 행에서 다시 시도하면 편집기로 이동하지 않고 버전을 복원한다', async () => {
-  server.use(
-    http.get(
-      '/admin/api/v1/attribute/groups/1/scenarios/10',
-      () => HttpResponse.json({ code: 500, errors: [] }, { status: 500 }),
-      { once: true }
-    )
-  );
-  const user = userEvent.setup();
-  open();
-  const retry = await screen.findByRole('button', { name: '다시 시도' });
-  expect(screen.getByRole('row', { name: /취향 추천/ })).toHaveTextContent(
-    '버전 조회에 실패했습니다.'
-  );
-  await user.click(retry);
-  expect(await screen.findByText('v8')).toBeVisible();
-  expect(address()).toBe(path);
+  it('코드가 중복되면 이름과 코드를 유지하고 사용자가 수정한 뒤 다시 제출할 수 있다', async () => {
+    server.use(
+      http.post(
+        base,
+        async ({ request }) => {
+          writes.push(await request.json());
+          return HttpResponse.json(
+            {
+              success: false,
+              code: 409,
+              errors: [{ message: '시나리오 코드가 이미 사용 중입니다.' }],
+            },
+            { status: 409 }
+          );
+        },
+        { once: true }
+      )
+    );
+    const user = userEvent.setup();
+    open();
+    await heading('취향 추천');
+    await user.click(scenarioList().getByRole('button', { name: '시리즈에 시나리오 만들기' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const title = dialog.getByLabelText(/이름/);
+    const code = dialog.getByLabelText(/코드/);
+    await user.type(title, '새 시리즈');
+    await user.type(code, 'series');
+    await user.click(submit());
+    expect(await screen.findByText('시나리오 코드가 이미 사용 중입니다.')).toBeVisible();
+    expect(title).toHaveValue('새 시리즈');
+    expect(code).toHaveValue('series');
+    expect(writes).toHaveLength(1);
+    await user.type(code, '-next');
+    await user.click(submit());
+    await waitFor(() => expect(address()).toBe(path + '?scenarioId=30'));
+    expect(writes[1]).toEqual({
+      groupId: 2,
+      body: { slot: 1, title: '새 시리즈', code: 'series-next' },
+    });
+    expect(await scenarioList().findByRole('button', { name: '새 시리즈' })).toBeVisible();
+  });
 });

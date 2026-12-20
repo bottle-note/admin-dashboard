@@ -1,214 +1,159 @@
+/**
+ * 시나리오 탭
+ * - 왼쪽은 그룹별 시나리오 이름 목록, 오른쪽은 고른 시나리오의 상세다
+ * - 고른 시나리오·버전은 URL의 scenarioId·versionId로 남긴다. 없으면 첫 시나리오를 연다
+ * - 그룹 옆 ＋로 그 그룹에 시나리오를 만들고, 만든 시나리오를 바로 연다
+ */
+
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { useAttributeGroups } from '@/hooks/useAlcoholAttributes';
-import { useAlcoholScenarioDetail, useScenarioLists } from '@/hooks/useAlcoholScenarios';
-import type { AlcoholScenario } from '@/types/api/alcohol-scenario.api';
+import { useScenarioLists } from '@/hooks/useAlcoholScenarios';
+import { cn } from '@/lib/utils';
+import type { AttributeGroup } from '@/types/api/alcohol-attribute.api';
+
 import { AttributeTabs } from './AttributeTabs';
 import { ScenarioCreateDialog } from './ScenarioCreateDialog';
+import { ScenarioPanel } from './ScenarioPanel';
 
-function editorPath(scenario: AlcoholScenario, versionId?: number) {
-  const params = new URLSearchParams({ groupId: String(scenario.groupId) });
-  if (versionId) params.set('versionId', String(versionId));
-  return `/attributes/scenarios/${scenario.id}?${params}`;
-}
+const MAX_PER_GROUP = 3;
 
 export function ScenarioListPage() {
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [creating, setCreating] = useState(false);
+  const [creatingIn, setCreatingIn] = useState<AttributeGroup | null>(null);
   const groups = useAttributeGroups();
   const options = [...(groups.data ?? [])].sort((a, b) => a.displayOrder - b.displayOrder);
-  const selected = options.find((group) => String(group.id) === params.get('groupId'));
-  const visible = selected ? [selected] : options;
-  const lists = useScenarioLists(visible);
+  const lists = useScenarioLists(options);
   const rows = lists.flatMap(({ group, query }) =>
     [...(query.data ?? [])].sort((a, b) => a.slot - b.slot).map((scenario) => ({ group, scenario }))
   );
-  const loading = groups.isPending || lists.some(({ query }) => query.isPending);
-  const listUrl = location.pathname + location.search;
-  const failed = groups.isError || lists.some(({ query }) => query.isError);
-  const selectedList = selected && lists[0]?.query;
-  const canPreselect = selectedList?.isSuccess && selectedList.data.length < 3;
+  const selected =
+    rows.find(({ scenario }) => String(scenario.id) === params.get('scenarioId')) ?? rows[0];
+
+  const open = (scenarioId: number, versionId?: number) =>
+    setParams(
+      versionId
+        ? { scenarioId: String(scenarioId), versionId: String(versionId) }
+        : { scenarioId: String(scenarioId) }
+    );
+
   return (
-    <AttributeTabs
-      value="scenarios"
-      actions={
-        <Button onClick={() => setCreating(true)} disabled={!options.length || groups.isError}>
-          <Plus className="mr-2 h-4 w-4" />
-          시나리오 만들기
-        </Button>
-      }
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={selected ? String(selected.id) : 'all'}
-          disabled={!options.length}
-          onValueChange={(value) => setParams(value === 'all' ? {} : { groupId: value })}
-        >
-          <SelectTrigger aria-label="그룹 필터" className="w-full sm:w-64">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">전체 그룹</SelectItem>
-            {options.map((group) => (
-              <SelectItem value={String(group.id)} key={group.id}>
-                {group.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {!loading && !failed && (
-          <span className="text-sm text-muted-foreground">총 {rows.length}개</span>
-        )}
-        {!loading && (groups.isFetching || lists.some(({ query }) => query.isFetching)) && (
-          <span className="text-sm text-muted-foreground" role="status">
-            새로고침 중…
-          </span>
-        )}
-      </div>
-      {groups.isError && <LoadError name="그룹" retry={groups.refetch} />}
-      {lists.map(
-        ({ group, query }) =>
-          query.isError && (
-            <LoadError key={group.id} name={group.name + ' 시나리오'} retry={query.refetch} />
-          )
-      )}
-      <div className="overflow-hidden rounded-lg border">
-        <Table className="whitespace-nowrap [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
-          <TableHeader>
-            <TableRow>
-              {['그룹', '이름', '코드', '앱 적용 버전', '작업 중 초안'].map((title) => (
-                <TableHead key={title}>{title}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map(({ group, scenario }) => {
-              const to = editorPath(scenario);
+    <AttributeTabs value="scenarios">
+      <div className="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <section aria-labelledby="scenario-panel-title" className="rounded-lg border">
+          <h2 id="scenario-panel-title" className="border-b px-4 py-2.5 text-sm font-semibold">
+            시나리오
+          </h2>
+          {groups.isError && (
+            <LoadError name="그룹" retry={() => void groups.refetch()} className="p-4" />
+          )}
+          <nav aria-label="시나리오 목록" className="pb-2">
+            {lists.map(({ group, query }) => {
+              const count = query.data?.length ?? 0;
+              const full = count >= MAX_PER_GROUP;
               return (
-                <TableRow
-                  key={scenario.id}
-                  className="cursor-pointer"
-                  onClick={() => navigate(to, { state: { listUrl } })}
-                >
-                  <TableCell>{group.name}</TableCell>
-                  <TableCell>
-                    <Link
-                      className="font-medium hover:underline"
-                      to={to}
-                      state={{ listUrl }}
-                      onClick={(event) => event.stopPropagation()}
+                <div key={group.id}>
+                  <div className="flex items-center justify-between pb-0.5 pl-4 pr-2 pt-3 text-xs text-muted-foreground">
+                    <span className="truncate">{group.name}</span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      aria-label={`${group.name}에 시나리오 만들기`}
+                      title={full ? `한 그룹에 ${MAX_PER_GROUP}개까지 만들 수 있어요` : undefined}
+                      disabled={!query.data || query.isError || full}
+                      onClick={() => setCreatingIn(group)}
                     >
-                      {scenario.title}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {scenario.code ? (
-                      <span className="font-mono text-xs">{scenario.code}</span>
-                    ) : (
-                      <span className="text-muted-foreground">미지정</span>
-                    )}
-                  </TableCell>
-                  <VersionCells scenario={scenario} />
-                </TableRow>
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  {query.isError ? (
+                    <LoadError
+                      name="시나리오"
+                      retry={() => void query.refetch()}
+                      className="px-4 py-1"
+                    />
+                  ) : query.data && !count ? (
+                    <p className="px-4 py-1 text-xs text-muted-foreground">없음</p>
+                  ) : (
+                    [...(query.data ?? [])]
+                      .sort((a, b) => a.slot - b.slot)
+                      .map((scenario) => {
+                        const active = selected?.scenario.id === scenario.id;
+                        return (
+                          <button
+                            key={scenario.id}
+                            type="button"
+                            aria-current={active ? 'true' : undefined}
+                            onClick={() => open(scenario.id)}
+                            className={cn(
+                              'mx-1.5 block w-[calc(100%-0.75rem)] truncate rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted',
+                              active && 'bg-muted font-medium'
+                            )}
+                          >
+                            {scenario.title}
+                          </button>
+                        );
+                      })
+                  )}
+                </div>
               );
             })}
-            {(loading || (!rows.length && !failed)) && (
-              <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
-                  {loading
-                    ? '시나리오를 불러오는 중…'
-                    : options.length
-                      ? '등록된 시나리오가 없습니다.'
-                      : '등록된 그룹이 없습니다.'}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+          </nav>
+        </section>
+
+        <div className="min-w-0">
+          {selected ? (
+            <ScenarioPanel
+              key={selected.scenario.id}
+              group={selected.group}
+              scenarioId={selected.scenario.id}
+              versionId={Number(params.get('versionId')) || undefined}
+              onVersionChange={(versionId) => open(selected.scenario.id, versionId)}
+            />
+          ) : (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              {groups.isPending || lists.some(({ query }) => query.isPending)
+                ? '시나리오를 불러오는 중…'
+                : '등록된 시나리오가 없습니다.'}
+            </p>
+          )}
+        </div>
       </div>
-      {creating && (
+
+      {creatingIn && (
         <ScenarioCreateDialog
           groups={options}
-          initialGroupId={canPreselect ? selected?.id : undefined}
-          onClose={() => setCreating(false)}
-          onCreated={({ scenario, versions }) =>
-            navigate(editorPath(scenario, versions.find((v) => v.status === 'DRAFT')?.id), {
-              state: { listUrl },
-            })
-          }
+          initialGroupId={creatingIn.id}
+          onClose={() => setCreatingIn(null)}
+          onCreated={({ scenario }) => {
+            setCreatingIn(null);
+            open(scenario.id);
+          }}
         />
       )}
     </AttributeTabs>
   );
 }
 
-function LoadError({ name, retry }: { name: string; retry: () => void }) {
+function LoadError({
+  name,
+  retry,
+  className,
+}: {
+  name: string;
+  retry: () => void;
+  className?: string;
+}) {
   return (
-    <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+    <div role="alert" className={cn('flex items-center gap-2 text-xs text-destructive', className)}>
       {name} 조회에 실패했습니다.
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={(e) => {
-          e.stopPropagation();
-          retry();
-        }}
-      >
+      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={retry}>
         다시 시도
       </Button>
     </div>
-  );
-}
-
-function VersionCells({ scenario }: { scenario: AlcoholScenario }) {
-  const detail = useAlcoholScenarioDetail(scenario.groupId, scenario.id);
-  if (detail.isError)
-    return (
-      <TableCell colSpan={2}>
-        <LoadError name="버전" retry={detail.refetch} />
-      </TableCell>
-    );
-  if (!detail.data)
-    return (
-      <TableCell colSpan={2} className="text-muted-foreground">
-        확인 중…
-      </TableCell>
-    );
-  const { versions, scenario: current } = detail.data;
-  const active = versions.find((v) => v.id === current.activeVersionId);
-  const draft = versions.find((v) => v.status === 'DRAFT');
-  return (
-    <>
-      <TableCell>
-        {active ? (
-          <span>
-            v{active.versionNo}
-            {!current.enabled && ' · 노출 꺼짐'}
-          </span>
-        ) : (
-          '—'
-        )}
-      </TableCell>
-      <TableCell>{draft ? `v${draft.versionNo}` : '—'}</TableCell>
-    </>
   );
 }
