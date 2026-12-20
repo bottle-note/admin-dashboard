@@ -1,14 +1,13 @@
 /**
- * 속성 목록 페이지
+ * 속성 탭
  * - 검색어·그룹·분류·페이지를 URL로 관리한다
- * - 행 클릭으로 속성 상세에 들어간다
+ * - 행 클릭이나 속성 추가로 목록 위 Sheet를 열고, 열린 속성을 URL의 attributeId로 남긴다
  */
 
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Plus, Search } from 'lucide-react';
 
-import { PageHeader } from '@/components/common/PageHeader';
 import { Pagination } from '@/components/common/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,10 +35,12 @@ import {
 import { isNonComposingEnterKey } from '@/lib/keyboard';
 import type { AttributeType } from '@/types/api/alcohol-attribute.api';
 
+import { AttributeSheet } from './AttributeSheet';
+import { AttributeTabs } from './AttributeTabs';
+
 const ALL = 'all';
 
 export function AttributeListPage() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const keyword = params.get('q') ?? '';
   const groupId = params.get('groupId') ?? '';
@@ -74,19 +75,19 @@ export function AttributeListPage() {
   const groupName = (id: number | null) =>
     id == null ? '미분류' : (groups.data?.find((group) => group.id === id)?.name ?? '-');
   const isFiltered = Boolean(keyword || groupId || type);
+  const opened = params.get('attributeId');
+  const openedId = opened === 'new' ? 'new' : Number(opened) || null;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="속성 목록"
-        actions={
-          <Button onClick={() => navigate('/attributes/new')}>
-            <Plus className="mr-2 h-4 w-4" />
-            속성 추가
-          </Button>
-        }
-      />
-
+    <AttributeTabs
+      value="attributes"
+      actions={
+        <Button onClick={() => update({ attributeId: 'new' })}>
+          <Plus className="mr-2 h-4 w-4" />
+          속성 추가
+        </Button>
+      }
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <KeywordSearch
           key={keyword}
@@ -159,7 +160,7 @@ export function AttributeListPage() {
                 <TableRow
                   key={item.id}
                   className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => navigate(`/attributes/${item.id}`)}
+                  onClick={() => update({ attributeId: String(item.id) })}
                 >
                   <TableCell className="font-medium">{item.displayName}</TableCell>
                   <TableCell className="font-mono text-sm text-muted-foreground">
@@ -190,7 +191,17 @@ export function AttributeListPage() {
           onPageSizeChange={(next) => update({ size: String(next), page: undefined })}
         />
       )}
-    </div>
+
+      {openedId && (
+        <AttributeSheet
+          key={openedId}
+          attributeId={openedId}
+          defaultGroupId={groupId || null}
+          onClose={() => update({ attributeId: undefined })}
+          onCreated={(id) => update({ attributeId: String(id) })}
+        />
+      )}
+    </AttributeTabs>
   );
 }
 

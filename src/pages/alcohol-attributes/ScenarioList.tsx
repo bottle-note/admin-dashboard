@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -21,6 +20,7 @@ import {
 import { useAttributeGroups } from '@/hooks/useAlcoholAttributes';
 import { useAlcoholScenarioDetail, useScenarioLists } from '@/hooks/useAlcoholScenarios';
 import type { AlcoholScenario } from '@/types/api/alcohol-scenario.api';
+import { AttributeTabs } from './AttributeTabs';
 import { ScenarioCreateDialog } from './ScenarioCreateDialog';
 
 function editorPath(scenario: AlcoholScenario, versionId?: number) {
@@ -48,16 +48,15 @@ export function ScenarioListPage() {
   const selectedList = selected && lists[0]?.query;
   const canPreselect = selectedList?.isSuccess && selectedList.data.length < 3;
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="시나리오"
-        actions={
-          <Button onClick={() => setCreating(true)} disabled={!options.length || groups.isError}>
-            <Plus className="mr-2 h-4 w-4" />
-            시나리오 만들기
-          </Button>
-        }
-      />
+    <AttributeTabs
+      value="scenarios"
+      actions={
+        <Button onClick={() => setCreating(true)} disabled={!options.length || groups.isError}>
+          <Plus className="mr-2 h-4 w-4" />
+          시나리오 만들기
+        </Button>
+      }
+    >
       <div className="flex flex-wrap items-center gap-3">
         <Select
           value={selected ? String(selected.id) : 'all'}
@@ -158,7 +157,7 @@ export function ScenarioListPage() {
           }
         />
       )}
-    </div>
+    </AttributeTabs>
   );
 }
 

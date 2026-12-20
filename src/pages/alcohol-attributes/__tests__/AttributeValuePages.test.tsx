@@ -11,7 +11,6 @@ import { ToastContext, useToastState } from '@/hooks/useToast';
 import type { AlcoholAttribute, AttributeMapping } from '@/types/api/alcohol-attribute.api';
 
 import { AttributeValueListPage } from '../AttributeValueList';
-import { AlcoholAttributeValuesPage } from '../AlcoholAttributeValues';
 
 const base = '/admin/api/v1/alcohols/attributes';
 const audit = {
@@ -231,10 +230,7 @@ function renderAt(path: string) {
         <Providers>
           <Routes>
             <Route path="/attributes/values" element={<AttributeValueListPage />} />
-            <Route
-              path="/attributes/values/alcohols/:alcoholId"
-              element={<AlcoholAttributeValuesPage />}
-            />
+            <Route path="/attributes" element={<p>속성 탭</p>} />
           </Routes>
           <LocationProbe />
         </Providers>
@@ -338,16 +334,31 @@ describe('값 연결 · 속성 기준 목록', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('행을 눌러 그 그룹 값 설정에 갔다가 같은 목록으로 돌아온다', async () => {
+  it('행을 누르면 목록 위에 그 그룹 값 설정 Sheet가 열리고, 닫으면 같은 목록으로 돌아온다', async () => {
     const user = userEvent.setup();
     renderAt('/attributes/values?groupId=3&q=버번');
 
     const row = await screen.findByRole('row', { name: /버팔로 트레이스/ });
     await user.click(row);
-    expect(location()).toBe('/attributes/values/alcohols/1031?groupId=3');
-    await screen.findByRole('textbox', { name: '배치 코드' });
-    await user.click(screen.getByRole('button', { name: '뒤로가기' }));
-    expect(location()).toBe('/attributes/values?groupId=3&q=%EB%B2%84%EB%B2%88');
+    expect(location()).toBe('/attributes/values?groupId=3&q=%EB%B2%84%EB%B2%88&alcoholId=1031');
+    const sheet = await screen.findByRole('dialog');
+    await within(sheet).findByRole('textbox', { name: '배치 코드' });
+    expect(within(sheet).getByText('시리즈')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(location()).toBe('/attributes/values?groupId=3&q=%EB%B2%84%EB%B2%88')
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('속성 상세를 누르면 속성 탭에서 그 속성을 연다', async () => {
+    const user = userEvent.setup();
+    renderAt('/attributes/values');
+    await screen.findByRole('heading', { name: '추천 종류' });
+
+    await user.click(screen.getByRole('button', { name: '속성 상세' }));
+    expect(location()).toBe('/attributes?attributeId=11');
   });
 
   it('체크박스는 행 이동을 하지 않고, 속성을 바꾸면 선택이 풀린다', async () => {
@@ -383,7 +394,7 @@ describe('값 연결 · 속성 기준 목록', () => {
 describe('값 연결 · 그룹별 값 설정', () => {
   async function openDetail(groupId = 2) {
     const user = userEvent.setup();
-    renderAt(`/attributes/values/alcohols/1031?groupId=${groupId}`);
+    renderAt(`/attributes/values?groupId=${groupId}&alcoholId=1031`);
     await screen.findByRole('heading', { name: '버팔로 트레이스' });
     await screen.findByRole('textbox', { name: groupId === 2 ? '추천 점수' : '배치 코드' });
     return user;
