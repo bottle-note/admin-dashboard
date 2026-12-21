@@ -38,7 +38,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { isNonComposingEnterKey } from '@/lib/keyboard';
 import { CharacterRuleBuilder } from './variants/a/CharacterRuleBuilder';
-import { UNGROUPED } from './attribute-value';
+import { relationsPath, UNGROUPED } from './attribute-value';
 import {
   attributeDefaultValues,
   attributeFormSchema,
@@ -325,6 +325,11 @@ export function AttributeSheet({
                       값 연결에서 보기
                     </Link>
                   </Button>
+                  {attribute.groupId !== null && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link to={relationsPath(attribute.groupId)}>관계에서 보기</Link>
+                    </Button>
+                  )}
                 </section>
               </>
             )}

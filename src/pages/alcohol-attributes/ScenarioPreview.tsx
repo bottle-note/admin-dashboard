@@ -34,7 +34,7 @@ import type {
 } from '@/types/api/alcohol-scenario.api';
 
 import { orderedQuestions } from './scenario-outline';
-import { UNGROUPED } from './attribute-value';
+import { relationsPath, UNGROUPED } from './attribute-value';
 
 const ANY = '__any__';
 
@@ -90,6 +90,16 @@ export function ScenarioPreview({
       </p>
     );
 
+  // 관계 탭은 그룹 속성 값만 조건으로 받으므로, 속성 질문에서 보기를 고른 답만 넘긴다.
+  const relationConditions = answers.flatMap((a) => {
+    const question = definition.questions.find((q) => q.id === a.questionId);
+    const choice =
+      a.kind === 'CHOICE' ? question?.inputConfig.choices?.find((c) => c.id === a.choiceId) : null;
+    const attribute = attributes.find((item) => item.id === question?.attributeId);
+    return question?.sourceKind === 'ATTRIBUTE' && attribute && choice
+      ? [{ key: attribute.key, value: String(choice.value) }]
+      : [];
+  });
   const culprit = [...answers].reverse().find((a) => a.kind !== 'ANY');
   const culpritQuestion = definition.questions.find((q) => q.id === culprit?.questionId);
   const culpritAttribute = attributes.find((a) => a.id === culpritQuestion?.attributeId);
@@ -110,6 +120,16 @@ export function ScenarioPreview({
             처음부터
           </Button>
         </div>
+        {relationConditions.length > 0 && (
+          <div className="border-b px-4 py-2 text-right">
+            <Link
+              className="text-xs font-medium underline underline-offset-4"
+              to={relationsPath(groupId, relationConditions)}
+            >
+              이 답변으로 관계 보기
+            </Link>
+          </div>
+        )}
         {preview.isError ? (
           <div role="alert" className="flex items-center gap-2 p-4 text-sm text-destructive">
             후보를 불러오지 못했습니다.

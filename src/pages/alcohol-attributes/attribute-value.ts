@@ -16,6 +16,17 @@ import { inputFormatLabel } from './variants/a/string-input-rules';
 /** 그룹이 없는 속성을 고르는 URL 값(groupId=none) */
 export const UNGROUPED = 'none';
 
+/** 관계 탭(관계 그래프) 주소. 조건은 그래프가 읽는 속성 key 기준 EQ 조건이다 */
+export function relationsPath(groupId: number, conditions: { key: string; value: string }[] = []) {
+  const params = new URLSearchParams({ graphgroupIds: String(groupId) });
+  if (conditions.length)
+    params.set(
+      'graphconditions',
+      JSON.stringify(conditions.map(({ key, value }) => ({ key, operator: 'EQ', value })))
+    );
+  return `/attributes/relations?${params}`;
+}
+
 export type AttributeValueForm = Record<string, string[]>;
 
 export const fieldName = (attributeId: number) => `a${attributeId}`;

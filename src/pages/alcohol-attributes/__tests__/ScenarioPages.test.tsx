@@ -818,4 +818,35 @@ describe('시나리오 탭 · 미리보기', () => {
       '/attributes/values?groupId=1&attributeId=5'
     );
   });
+
+  it('이 답변으로 관계 보기를 누르면 속성 질문의 답을 조건으로 관계 탭을 연다', async () => {
+    server.use(
+      http.post('/admin/api/v1/alcohols/attributes/alcohols/facets', () =>
+        ok({ items: [], hasNext: false })
+      ),
+      http.post('/admin/api/v1/alcohols/attributes/alcohols/search', () =>
+        HttpResponse.json({
+          success: true,
+          code: 200,
+          data: [],
+          errors: [],
+          meta: { page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false },
+        })
+      )
+    );
+    const user = userEvent.setup();
+    open();
+    await screen.findByRole('row', { name: /어디서 드세요/ });
+    await user.click(screen.getByRole('tab', { name: '미리보기' }));
+    await user.click(await screen.findByRole('combobox', { name: '1. 어디서 드세요?' }));
+    await user.click(await screen.findByRole('option', { name: '바에서' }));
+    await screen.findByText('후보 1개');
+    await user.click(screen.getByRole('link', { name: '이 답변으로 관계 보기' }));
+    expect(address()).toBe(
+      `/attributes/relations?${new URLSearchParams({
+        graphgroupIds: '1',
+        graphconditions: JSON.stringify([{ key: 'place', operator: 'EQ', value: '바에서' }]),
+      })}`
+    );
+  });
 });

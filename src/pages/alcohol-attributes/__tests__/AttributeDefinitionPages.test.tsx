@@ -160,6 +160,7 @@ describe('위스키 속성 탭', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       '속성',
       '값 연결',
+      '관계',
       '시나리오',
     ]);
 
@@ -261,6 +262,14 @@ describe('속성 상세', () => {
       allowedValues: ['싱글 몰트', '라이'],
       pattern: '[가-힣 ]{1,20}',
     });
+  });
+
+  it('관계에서 보기를 누르면 관계 탭에서 그 그룹을 연다', async () => {
+    const user = renderAt('/attributes?attributeId=15');
+    const panel = await sheet();
+    await within(panel).findByRole('heading', { name: '추천 종류' });
+    await user.click(within(panel).getByRole('link', { name: '관계에서 보기' }));
+    expect(location()).toBe('/attributes/relations?graphgroupIds=2');
   });
 
   it('삭제를 확인하면 삭제 요청을 보내고 Sheet를 닫는다', async () => {

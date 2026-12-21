@@ -23,6 +23,7 @@ import { AlcoholAttributeVariantA } from '@/pages/alcohol-attributes/variants/a/
 import { AttributeListPage } from '@/pages/alcohol-attributes/AttributeList';
 import { ScenarioListPage } from '@/pages/alcohol-attributes/ScenarioList';
 import { AttributeValueListPage } from '@/pages/alcohol-attributes/AttributeValueList';
+import { AttributeRelationsPage } from '@/pages/alcohol-attributes/AttributeRelations';
 import { BannerListPage } from '@/pages/banners/BannerList';
 import { BannerDetailPage } from '@/pages/banners/BannerDetail';
 import { BannerCreatePage } from '@/pages/banners/BannerCreate';
@@ -238,6 +239,14 @@ export function AppRoutes() {
           element={
             <RoleProtectedRoute roles={['ROOT_ADMIN']}>
               <AttributeValueListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="attributes/relations"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <AttributeRelationsPage />
             </RoleProtectedRoute>
           }
         />

@@ -43,7 +43,7 @@ import type { AlcoholAttribute, AttributeSearchCondition } from '@/types/api/alc
 import { AlcoholValuesSheet } from './AlcoholValuesSheet';
 import { AttributeTabs } from './AttributeTabs';
 import { AttributeValueBulkDialog } from './AttributeValueBulkDialog';
-import { formatAttributeValue, isMultiple, UNGROUPED } from './attribute-value';
+import { formatAttributeValue, isMultiple, relationsPath, UNGROUPED } from './attribute-value';
 
 const MAX_SELECTION = 500;
 const ALL_VALUES = '__all__';
@@ -304,6 +304,23 @@ export function AttributeValueListPage() {
                 >
                   값 없음
                 </ChipButton>
+                {group && group.key !== UNGROUPED && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto h-7 px-2 text-xs"
+                    onClick={() =>
+                      navigate(
+                        relationsPath(
+                          Number(group.key),
+                          state === 'linked' && value ? [{ key: attribute.key, value }] : []
+                        )
+                      )
+                    }
+                  >
+                    관계에서 보기
+                  </Button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">

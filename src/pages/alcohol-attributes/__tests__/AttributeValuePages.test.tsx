@@ -231,6 +231,7 @@ function renderAt(path: string) {
           <Routes>
             <Route path="/attributes/values" element={<AttributeValueListPage />} />
             <Route path="/attributes" element={<p>속성 탭</p>} />
+            <Route path="/attributes/relations" element={<p>관계 탭</p>} />
           </Routes>
           <LocationProbe />
         </Providers>
@@ -359,6 +360,27 @@ describe('값 연결 · 속성 기준 목록', () => {
 
     await user.click(screen.getByRole('button', { name: '속성 상세' }));
     expect(location()).toBe('/attributes?attributeId=11');
+  });
+
+  it('관계에서 보기는 고른 값이 없으면 그 그룹만 골라 관계 탭을 연다', async () => {
+    const user = userEvent.setup();
+    renderAt('/attributes/values');
+    await screen.findByRole('heading', { name: '추천 종류' });
+    await user.click(screen.getByRole('button', { name: '관계에서 보기' }));
+    expect(location()).toBe('/attributes/relations?graphgroupIds=2');
+  });
+
+  it('값 칩을 고른 뒤 관계에서 보기를 누르면 그 값이 조건이 된다', async () => {
+    const user = userEvent.setup();
+    renderAt('/attributes/values');
+    await user.click(await screen.findByRole('button', { name: /^싱글 몰트/ }));
+    await user.click(screen.getByRole('button', { name: '관계에서 보기' }));
+    expect(location()).toBe(
+      `/attributes/relations?${new URLSearchParams({
+        graphgroupIds: '2',
+        graphconditions: JSON.stringify([{ key: 'attr_11', operator: 'EQ', value: '싱글 몰트' }]),
+      })}`
+    );
   });
 
   it('체크박스는 행 이동을 하지 않고, 속성을 바꾸면 선택이 풀린다', async () => {
