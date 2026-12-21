@@ -2,7 +2,7 @@
  * 값 연결 (속성 기준)
  * - 왼쪽에서 그룹과 속성을 고르고, 오른쪽에서 그 속성의 값이 빈 항목을 찾아 한 번에 채운다
  * - 그룹·속성·검색어·연결 상태·값·페이지를 URL로 관리한다
- * - 행 클릭으로 그 항목의 그룹 값 설정에 들어간다
+ * - 행 클릭으로 목록 위에 그 항목의 그룹 값 설정 Sheet를 연다(URL의 alcoholId)
  */
 
 import { useState } from 'react';
@@ -10,7 +10,6 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Search } from 'lucide-react';
 
 import { ChipButton } from '@/components/common/ChipButton';
-import { PageHeader } from '@/components/common/PageHeader';
 import { Pagination } from '@/components/common/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,8 +40,10 @@ import { isNonComposingEnterKey } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 import type { AlcoholAttribute, AttributeSearchCondition } from '@/types/api/alcohol-attribute.api';
 
+import { AlcoholValuesSheet } from './AlcoholValuesSheet';
+import { AttributeTabs } from './AttributeTabs';
 import { AttributeValueBulkDialog } from './AttributeValueBulkDialog';
-import { formatAttributeValue, isMultiple, UNGROUPED } from './attribute-value';
+import { formatAttributeValue, isMultiple, relationsPath, UNGROUPED } from './attribute-value';
 
 const MAX_SELECTION = 500;
 const ALL_VALUES = '__all__';
@@ -82,6 +83,7 @@ export function AttributeValueListPage() {
     'empty') as LinkState;
   const value = state === 'linked' ? (params.get('value') ?? '') : '';
   const page = Number(params.get('page')) || 0;
+  const openedAlcohol = Number(params.get('alcoholId')) || null;
   const size = Number(params.get('size')) || 20;
 
   const groups = useAttributeGroups();
@@ -159,9 +161,7 @@ export function AttributeValueListPage() {
   const loading = groups.isLoading || definitions.isLoading;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="값 연결" />
-
+    <AttributeTabs value="values">
       <div className="grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <div className="space-y-2 rounded-lg border p-3">
           <Select
@@ -228,7 +228,7 @@ export function AttributeValueListPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate(`/attributes/${attribute.id}`)}
+                  onClick={() => navigate(`/attributes?attributeId=${attribute.id}`)}
                 >
                   속성 상세
                 </Button>
@@ -304,6 +304,23 @@ export function AttributeValueListPage() {
                 >
                   값 없음
                 </ChipButton>
+                {group && group.key !== UNGROUPED && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto h-7 px-2 text-xs"
+                    onClick={() =>
+                      navigate(
+                        relationsPath(
+                          Number(group.key),
+                          state === 'linked' && value ? [{ key: attribute.key, value }] : []
+                        )
+                      )
+                    }
+                  >
+                    관계에서 보기
+                  </Button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
@@ -373,16 +390,7 @@ export function AttributeValueListPage() {
                           <TableRow
                             key={row.alcoholId}
                             className="cursor-pointer hover:bg-muted/50"
-                            onClick={() =>
-                              navigate(
-                                `/attributes/values/alcohols/${row.alcoholId}?groupId=${group?.key}`,
-                                {
-                                  state: {
-                                    from: `/attributes/values${params.size ? `?${params}` : ''}`,
-                                  },
-                                }
-                              )
-                            }
+                            onClick={() => update({ alcoholId: String(row.alcoholId) })}
                           >
                             <TableCell onClick={(event) => event.stopPropagation()}>
                               <Checkbox
@@ -440,7 +448,16 @@ export function AttributeValueListPage() {
           )}
         </div>
       </div>
-    </div>
+
+      {openedAlcohol && (
+        <AlcoholValuesSheet
+          key={openedAlcohol}
+          alcoholId={openedAlcohol}
+          groupKey={group?.key}
+          onClose={() => update({ alcoholId: undefined })}
+        />
+      )}
+    </AttributeTabs>
   );
 }
 

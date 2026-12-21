@@ -17,6 +17,8 @@ export interface MenuItem {
   icon?: LucideIcon;
   /** 클릭 시 이동할 경로 (없으면 토글 메뉴) */
   path?: string;
+  /** true면 path 아래 주소(path/...)에서도 선택 상태로 본다 */
+  matchNested?: boolean;
   /** 하위 메뉴 */
   children?: MenuItem[];
   /** 접근 가능한 역할 (없으면 모든 역할) */

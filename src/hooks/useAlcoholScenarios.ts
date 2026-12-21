@@ -1,8 +1,13 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query';
+import type { AttributeGroup } from '@/types/api/alcohol-attribute.api';
 import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
 import { alcoholScenarioService as service } from '@/services/alcohol-scenario.service';
-import type { ScenarioDefinition, ScenarioPreviewRequest } from '@/types/api/alcohol-scenario.api';
+import type {
+  ScenarioCreateRequest,
+  ScenarioDefinition,
+  ScenarioPreviewRequest,
+} from '@/types/api/alcohol-scenario.api';
 
 export const alcoholScenarioKeys = {
   group: (groupId: number) => ['alcohol-scenarios', groupId] as const,
@@ -12,6 +17,18 @@ export const alcoholScenarioKeys = {
   version: (groupId: number, scenarioId: number, versionId: number) =>
     [...alcoholScenarioKeys.detail(groupId, scenarioId), 'version', versionId] as const,
 };
+export function useScenarioLists(groups: AttributeGroup[]) {
+  const queries = useQueries({
+    queries: groups.map(({ id: groupId }) => ({
+      queryKey: alcoholScenarioKeys.list(groupId),
+      queryFn: ({ signal }: { signal: AbortSignal }) => service.list(groupId, signal),
+      retry: false,
+    })),
+  });
+  // useQueries는 요청한 그룹과 같은 순서로 결과를 반환한다.
+  return groups.map((group, index) => ({ group, query: queries[index]! }));
+}
+
 export function useAlcoholScenarios(groupId: number, enabled = true) {
   return useApiQuery(
     alcoholScenarioKeys.list(groupId),
@@ -39,7 +56,17 @@ export function useAlcoholScenarioVersion(
   );
 }
 export function useAlcoholScenarioCreate(groupId: number) {
-  return useApiMutation((data: { title: string; slot: number }) => service.create(groupId, data), {
+  const client = useQueryClient();
+  return useApiMutation((data: ScenarioCreateRequest) => service.create(groupId, data), {
+    showErrorToast: false,
+    onSuccess: (data) => {
+      client.setQueryData(alcoholScenarioKeys.detail(groupId, data.scenario.id), data);
+    },
+    onError: async (error) => {
+      if (error.code === 409) {
+        await client.invalidateQueries({ queryKey: alcoholScenarioKeys.list(groupId) });
+      }
+    },
     invalidateKeys: [alcoholScenarioKeys.list(groupId)],
     retry: false,
   });
@@ -50,9 +77,9 @@ export function useAlcoholScenarioUpdate(groupId: number, scenarioId: number) {
       service.update(groupId, scenarioId, data),
     {
       retry: false,
-      // 중복·충돌 메시지는 입력칸 아래에 보여준다.
+      // 중복·충돌 메시지는 입력칸 아래에 보여준다. 이름·노출 저장도 같은 요청을 쓴다.
       showErrorToast: false,
-      successMessage: '시나리오 코드를 지정했습니다.',
+      successMessage: '시나리오를 저장했습니다.',
       invalidateKeys: [
         alcoholScenarioKeys.list(groupId),
         alcoholScenarioKeys.detail(groupId, scenarioId),
@@ -110,7 +137,7 @@ export function useAlcoholScenarioPublish(groupId: number, scenarioId: number, v
       service.publish(groupId, scenarioId, versionId, data),
     {
       retry: false,
-      successMessage: '초안을 확정했습니다.',
+      successMessage: '초안을 게시했습니다.',
       onSuccess: async (data) => {
         client.setQueryData(alcoholScenarioKeys.detail(groupId, scenarioId), data);
         await Promise.all([
@@ -160,9 +187,6 @@ export function useAlcoholScenarioDraftDelete(groupId: number, scenarioId: numbe
       retry: false,
       successMessage: '초안을 삭제했습니다.',
       onSuccess: async (_, { versionId }) => {
-        client.removeQueries({
-          queryKey: alcoholScenarioKeys.version(groupId, scenarioId, versionId),
-        });
         await Promise.all([
           client.invalidateQueries({
             queryKey: alcoholScenarioKeys.detail(groupId, scenarioId),
@@ -170,6 +194,11 @@ export function useAlcoholScenarioDraftDelete(groupId: number, scenarioId: numbe
           }),
           client.invalidateQueries({ queryKey: alcoholScenarioKeys.list(groupId), exact: true }),
         ]);
+        // 편집기가 아직 구독 중인 초안을 지우면 삭제된 버전을 다시 조회한다.
+        client.removeQueries({
+          queryKey: alcoholScenarioKeys.version(groupId, scenarioId, versionId),
+          type: 'inactive',
+        });
       },
     }
   );

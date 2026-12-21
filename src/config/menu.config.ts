@@ -10,7 +10,6 @@ import {
   FileText,
   Users,
   UsersRound,
-  Link2,
   List,
   Plus,
   LayoutDashboard,
@@ -101,12 +100,6 @@ export const menuConfig: MenuGroup[] = [
                 path: '/whisky/excel-bulk',
               },
               {
-                id: 'alcohol-attribute-management',
-                label: '속성 관리',
-                icon: SlidersHorizontal,
-                path: '/alcohol-attributes',
-              },
-              {
                 id: 'whisky-merge',
                 label: '위스키 병합',
                 icon: Merge,
@@ -186,23 +179,11 @@ export const menuConfig: MenuGroup[] = [
     items: [
       {
         id: 'attribute-menu',
-        label: '속성',
+        label: '위스키 속성',
         icon: SlidersHorizontal,
+        path: '/attributes',
+        matchNested: true,
         roles: ['ROOT_ADMIN'],
-        children: [
-          {
-            id: 'attribute-list',
-            label: '속성 목록',
-            icon: List,
-            path: '/attributes',
-          },
-          {
-            id: 'attribute-values',
-            label: '값 연결',
-            icon: Link2,
-            path: '/attributes/values',
-          },
-        ],
       },
     ],
   },

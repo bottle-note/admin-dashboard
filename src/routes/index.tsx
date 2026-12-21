@@ -2,7 +2,7 @@
  * 라우트 설정
  */
 
-import { Routes, Route, Navigate } from 'react-router';
+import { Routes, Route, Navigate, useParams, useSearchParams } from 'react-router';
 import { useAuthStore } from '@/stores/auth';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { RoleProtectedRoute } from './RoleProtectedRoute';
@@ -21,9 +21,9 @@ import { TastingTagDetailPage } from '@/pages/tasting-tags/TastingTagDetail';
 import { TastingGroupListPage } from '@/pages/tasting-groups/TastingGroupList';
 import { AlcoholAttributeVariantA } from '@/pages/alcohol-attributes/variants/a/AlcoholAttributeVariantA';
 import { AttributeListPage } from '@/pages/alcohol-attributes/AttributeList';
-import { AttributeDetailPage } from '@/pages/alcohol-attributes/AttributeDetail';
+import { ScenarioListPage } from '@/pages/alcohol-attributes/ScenarioList';
 import { AttributeValueListPage } from '@/pages/alcohol-attributes/AttributeValueList';
-import { AlcoholAttributeValuesPage } from '@/pages/alcohol-attributes/AlcoholAttributeValues';
+import { AttributeRelationsPage } from '@/pages/alcohol-attributes/AttributeRelations';
 import { BannerListPage } from '@/pages/banners/BannerList';
 import { BannerDetailPage } from '@/pages/banners/BannerDetail';
 import { BannerCreatePage } from '@/pages/banners/BannerCreate';
@@ -226,6 +226,15 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="attributes/scenarios"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <ScenarioListPage />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route path="attributes/scenarios/:scenarioId" element={<LegacyScenarioRedirect />} />
+        <Route
           path="attributes/values"
           element={
             <RoleProtectedRoute roles={['ROOT_ADMIN']}>
@@ -234,29 +243,19 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="attributes/relations"
+          element={
+            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
+              <AttributeRelationsPage />
+            </RoleProtectedRoute>
+          }
+        />
+        {/* 예전 상세 주소는 탭 위 Sheet로 연다 */}
+        <Route
           path="attributes/values/alcohols/:alcoholId"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <AlcoholAttributeValuesPage />
-            </RoleProtectedRoute>
-          }
+          element={<LegacyAlcoholValuesRedirect />}
         />
-        <Route
-          path="attributes/new"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <AttributeDetailPage />
-            </RoleProtectedRoute>
-          }
-        />
-        <Route
-          path="attributes/:id"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <AttributeDetailPage />
-            </RoleProtectedRoute>
-          }
-        />
+        <Route path="attributes/:id" element={<LegacyAttributeRedirect />} />
 
         {/* Banners - ROOT_ADMIN only */}
         <Route
@@ -489,4 +488,32 @@ export function AppRoutes() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+}
+
+/** /attributes/:id, /attributes/new → 속성 탭 Sheet */
+function LegacyAttributeRedirect() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.set('attributeId', id ?? 'new');
+  return <Navigate to={`/attributes?${next}`} replace />;
+}
+
+/** /attributes/values/alcohols/:alcoholId → 값 연결 탭 Sheet */
+function LegacyAlcoholValuesRedirect() {
+  const { alcoholId } = useParams();
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.set('alcoholId', alcoholId ?? '');
+  return <Navigate to={`/attributes/values?${next}`} replace />;
+}
+
+/** /attributes/scenarios/:scenarioId → 시나리오 탭 상세 */
+function LegacyScenarioRedirect() {
+  const { scenarioId } = useParams();
+  const [params] = useSearchParams();
+  const next = new URLSearchParams({ scenarioId: scenarioId ?? '' });
+  const versionId = params.get('versionId');
+  if (versionId) next.set('versionId', versionId);
+  return <Navigate to={`/attributes/scenarios?${next}`} replace />;
 }

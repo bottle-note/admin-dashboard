@@ -5,16 +5,8 @@
 import { useLocation, useNavigate } from 'react-router';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useSidebarStore } from '@/stores/sidebar';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
@@ -46,15 +38,17 @@ export function SidebarMenuItem({
 
   const hasChildren = item.children && item.children.length > 0;
   const isExpanded = expandedMenuIds.includes(item.id);
-  const isActive = item.path ? location.pathname === item.path : false;
+  const isActive = item.path
+    ? location.pathname === item.path ||
+      (Boolean(item.matchNested) && location.pathname.startsWith(`${item.path}/`))
+    : false;
 
   // 현재 경로가 하위 메뉴에 속하는지 확인
   const isChildActive = hasChildren
     ? item.children!.some(
         (child) =>
           child.path === location.pathname ||
-          (child.children &&
-            child.children.some((c) => c.path === location.pathname))
+          (child.children && child.children.some((c) => c.path === location.pathname))
       )
     : false;
 
@@ -77,7 +71,7 @@ export function SidebarMenuItem({
           <Button
             variant={isActive || isChildActive ? 'secondary' : 'ghost'}
             size="icon"
-            className="w-full h-10"
+            className="h-10 w-full"
             onClick={handleClick}
           >
             {Icon && <Icon className="h-5 w-5" />}
@@ -102,14 +96,11 @@ export function SidebarMenuItem({
         <CollapsibleTrigger asChild>
           <Button
             variant={isChildActive ? 'secondary' : 'ghost'}
-            className={cn(
-              'w-full justify-start h-10',
-              depth > 0 && `pl-${depth * 4 + 4}`
-            )}
+            className={cn('h-10 w-full justify-start', depth > 0 && `pl-${depth * 4 + 4}`)}
             style={depth > 0 ? { paddingLeft: `${depth * 16 + 16}px` } : undefined}
           >
             {Icon && <Icon className="mr-2 h-4 w-4 shrink-0" />}
-            <span className="flex-1 text-left truncate">{item.label}</span>
+            <span className="flex-1 truncate text-left">{item.label}</span>
             <ChevronDown
               className={cn(
                 'h-4 w-4 shrink-0 transition-transform duration-200',
@@ -137,12 +128,12 @@ export function SidebarMenuItem({
   return (
     <Button
       variant={isActive ? 'secondary' : 'ghost'}
-      className={cn('w-full justify-start h-10')}
+      className={cn('h-10 w-full justify-start')}
       style={depth > 0 ? { paddingLeft: `${depth * 16 + 16}px` } : undefined}
       onClick={handleClick}
     >
       {Icon && <Icon className="mr-2 h-4 w-4 shrink-0" />}
-      <span className="flex-1 text-left truncate">{item.label}</span>
+      <span className="flex-1 truncate text-left">{item.label}</span>
       {item.badge && (
         <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
           {item.badge}

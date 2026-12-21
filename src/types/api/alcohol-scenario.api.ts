@@ -7,6 +7,11 @@ import type {
 export type ScenarioSource = 'ATTRIBUTE' | 'CATEGORY' | 'TASTING_GROUP' | 'ABV';
 export type ScenarioInputKind = 'SINGLE_CHOICE' | 'NUMBER_RANGE';
 export type ScenarioRuleOperator = 'EQ' | 'GTE' | 'LTE' | 'ALWAYS';
+export interface ScenarioCreateRequest {
+  title: string;
+  slot: number;
+  code?: string;
+}
 export interface AlcoholScenario extends AttributeAudit {
   id: number;
   groupId: number;
