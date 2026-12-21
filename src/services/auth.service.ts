@@ -36,10 +36,7 @@ export const authService = {
    * 토큰 갱신
    */
   refresh: (data: RefreshTokenRequest): Promise<RefreshTokenResponse> => {
-    return apiClient.post<RefreshTokenResponse, RefreshTokenRequest>(
-      `${AUTH_BASE}/refresh`,
-      data
-    );
+    return apiClient.post<RefreshTokenResponse, RefreshTokenRequest>(`${AUTH_BASE}/refresh`, data);
   },
 
   /**

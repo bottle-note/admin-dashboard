@@ -10,7 +10,7 @@ import { ToastContext, useToastState } from '@/hooks/useToast';
 
 import { AttributeRelationsPage } from '../AttributeRelations';
 
-vi.mock('../variants/a/RelationshipCanvas', () => import('@/test/mocks/relationship-canvas'));
+vi.mock('../graph/RelationshipCanvas', () => import('@/test/mocks/relationship-canvas'));
 
 const base = '/admin/api/v1/alcohols/attributes';
 const ok = (data: unknown, meta?: object) =>

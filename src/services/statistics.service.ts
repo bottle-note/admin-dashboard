@@ -32,16 +32,22 @@ export const statisticsKeys = {
 
 export const statisticsService = {
   getActiveVisitors: async (params: VisitorStatisticsParams): Promise<TimeSeriesPayload> => {
-    const response = await apiClient.get<TimeSeriesPayload>(StatisticsApi.visitors.active.endpoint, {
-      params,
-    });
+    const response = await apiClient.get<TimeSeriesPayload>(
+      StatisticsApi.visitors.active.endpoint,
+      {
+        params,
+      }
+    );
     return response.data;
   },
 
   getVisitorRetention: async (params: VisitorStatisticsParams): Promise<TimeSeriesPayload> => {
-    const response = await apiClient.get<TimeSeriesPayload>(StatisticsApi.visitors.retention.endpoint, {
-      params,
-    });
+    const response = await apiClient.get<TimeSeriesPayload>(
+      StatisticsApi.visitors.retention.endpoint,
+      {
+        params,
+      }
+    );
     return response.data;
   },
 

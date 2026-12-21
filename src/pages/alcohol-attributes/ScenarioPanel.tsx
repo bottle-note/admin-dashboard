@@ -72,7 +72,7 @@ import { ScenarioPreview } from './ScenarioPreview';
 import { ScenarioQuestionDialog } from './ScenarioQuestionDialog';
 import { knownChoicesOf } from './scenario-question';
 import { scenarioCreateSchema } from './scenario.schema';
-import { ScenarioCodeField } from './variants/a/AttributeScenarioPanel';
+import { ScenarioCodeField } from './ScenarioCodeField';
 
 type Confirm = 'publish' | 'delete' | 'toggle';
 

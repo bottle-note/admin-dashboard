@@ -5,8 +5,8 @@
  */
 
 import { AttributeTabs } from './AttributeTabs';
-import { AttributeGraphPanel } from './variants/a/AttributeGraphPanel';
-import './variants/a/attribute-workspace.css';
+import { AttributeGraphPanel } from './graph/AttributeGraphPanel';
+import './graph/attribute-workspace.css';
 
 export function AttributeRelationsPage() {
   return (

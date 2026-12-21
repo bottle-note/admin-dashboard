@@ -4,12 +4,7 @@
 
 import { apiClient } from '@/lib/api-client';
 import { createQueryKeys } from '@/hooks/useApiQuery';
-import {
-  UserApi,
-  type UserSearchParams,
-  type UserListItem,
-  type UserPageMeta,
-} from '@/types/api';
+import { UserApi, type UserSearchParams, type UserListItem, type UserPageMeta } from '@/types/api';
 
 // ============================================
 // Query Keys

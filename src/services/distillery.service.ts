@@ -101,9 +101,6 @@ export const distilleryService = {
     data: DistillerySortOrderRequest
   ): Promise<DistillerySortOrderResponse> => {
     const endpoint = DistilleryApi.updateSortOrder.endpoint.replace(':id', String(id));
-    return apiClient.patch<DistillerySortOrderResponse, DistillerySortOrderRequest>(
-      endpoint,
-      data
-    );
+    return apiClient.patch<DistillerySortOrderResponse, DistillerySortOrderRequest>(endpoint, data);
   },
 };

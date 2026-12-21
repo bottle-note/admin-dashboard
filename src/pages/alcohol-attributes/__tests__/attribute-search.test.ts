@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAttributeSearch } from '../variants/a/attribute-search';
+import { readAttributeSearch } from '../graph/attribute-search';
 
 const parse = (conditions: unknown) =>
   readAttributeSearch(new URLSearchParams({ conditions: JSON.stringify(conditions) }));

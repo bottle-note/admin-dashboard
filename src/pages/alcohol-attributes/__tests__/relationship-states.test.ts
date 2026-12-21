@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relationshipStates } from '../variants/a/relationship-states';
+import { relationshipStates } from '../graph/relationship-states';
 const data = {
   nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
   edges: [{ id: 'ab', source: 'a', target: 'b' }],
