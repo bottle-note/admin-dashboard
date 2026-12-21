@@ -19,7 +19,6 @@ import { WhiskyMergePage } from '@/pages/whisky/WhiskyMerge';
 import { TastingTagListPage } from '@/pages/tasting-tags/TastingTagList';
 import { TastingTagDetailPage } from '@/pages/tasting-tags/TastingTagDetail';
 import { TastingGroupListPage } from '@/pages/tasting-groups/TastingGroupList';
-import { AlcoholAttributeVariantA } from '@/pages/alcohol-attributes/variants/a/AlcoholAttributeVariantA';
 import { AttributeListPage } from '@/pages/alcohol-attributes/AttributeList';
 import { ScenarioListPage } from '@/pages/alcohol-attributes/ScenarioList';
 import { AttributeValueListPage } from '@/pages/alcohol-attributes/AttributeValueList';
@@ -199,23 +198,8 @@ export function AppRoutes() {
           }
         />
 
-        <Route
-          path="alcohol-attributes"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <AlcoholAttributeVariantA />
-            </RoleProtectedRoute>
-          }
-        />
-
-        <Route
-          path="alcohol-attributes/:variant"
-          element={
-            <RoleProtectedRoute roles={['ROOT_ADMIN']}>
-              <Navigate to="/alcohol-attributes" replace />
-            </RoleProtectedRoute>
-          }
-        />
+        {/* 예전 속성 관리 화면 주소는 위스키 속성 탭으로 넘긴다 */}
+        <Route path="alcohol-attributes/*" element={<Navigate to="/attributes" replace />} />
 
         <Route
           path="attributes"

@@ -1,14 +1,11 @@
 import { useState, type ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { GraphData } from '@antv/g6';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
-import { AlcoholAttributeVariantA } from '../variants/a/AlcoholAttributeVariantA';
-import { MappingValueEditor } from '../variants/a/MappingValueEditor';
-import { AttributeEditor } from '../variants/a/AttributeEditor';
 import { AttributeRelationshipGraph } from '../variants/a/AttributeRelationshipGraph';
 import { displayValue, type Attribute } from '../variants/a/attribute-model';
 import { initialAttributes, alcohols } from './fixtures';
@@ -109,61 +106,7 @@ beforeEach(() => {
   );
 });
 
-async function renderPage() {
-  render(<AlcoholAttributeVariantA />);
-  await screen.findByRole('textbox', { name: /속성 이름/ });
-  return userEvent.setup();
-}
-
-describe('속성 입력 경계값', () => {
-  it.each([
-    ['INT', '1234567890123456789', '18자리 이내 정수를 입력하세요.'],
-    ['INT', '1.1', '18자리 이내 정수를 입력하세요.'],
-    ['INT', '1e3', '18자리 이내 정수를 입력하세요.'],
-    ['DOUBLE', '1234567890123456', '정수부 15자리, 소수점 6자리 이내로 입력하세요.'],
-    ['DOUBLE', '1.1234567', '정수부 15자리, 소수점 6자리 이내로 입력하세요.'],
-    ['DOUBLE', 'Infinity', '정수부 15자리, 소수점 6자리 이내로 입력하세요.'],
-    ['BOOLEAN', 'TRUE', 'true 또는 false를 입력하세요.'],
-  ] as const)('%s 값 %s를 검토 전에 거절한다', async (datatype, value, message) => {
-    const user = userEvent.setup();
-    const onSave = vi.fn();
-    render(
-      <MappingValueEditor
-        attribute={{ ...initialAttributes[0]!, datatype }}
-        mapping={{ id: 1, alcoholId: 1, attributeId: 101, value: 'original' }}
-        onSave={onSave}
-      />
-    );
-    const input = screen.getByRole('textbox', { name: /값$/ });
-    await user.clear(input);
-    await user.type(input, value);
-    await user.click(screen.getByRole('button', { name: '값 저장' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['INT', '-123456789012345678'],
-    ['DOUBLE', '-123456789012345.123456'],
-    ['BOOLEAN', 'false'],
-  ] as const)('%s 경계값 %s를 원문 그대로 저장한다', async (datatype, value) => {
-    const user = userEvent.setup();
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <MappingValueEditor
-        attribute={{ ...initialAttributes[0]!, datatype }}
-        mapping={{ id: 1, alcoholId: 1, attributeId: 101, value: 'original' }}
-        onSave={onSave}
-      />
-    );
-    const input = screen.getByRole('textbox', { name: /값$/ });
-    await user.clear(input);
-    await user.type(input, value);
-    await user.click(screen.getByRole('button', { name: '값 저장' }));
-    expect(onSave).toHaveBeenCalledWith(value);
-  });
-
+describe('속성 값 표시', () => {
   it('숫자 표시에서 18자리 정수와 소수 여섯 자리를 보존한다', () => {
     expect(displayValue({ ...initialAttributes[0]!, datatype: 'INT' }, '9007199254740993')).toBe(
       '9,007,199,254,740,993'
@@ -171,178 +114,6 @@ describe('속성 입력 경계값', () => {
     expect(displayValue({ ...initialAttributes[0]!, datatype: 'DOUBLE' }, '1.123456')).toBe(
       '1.123456'
     );
-  });
-
-  it('연결이 있는 속성의 자료형 변경을 막는다', async () => {
-    const user = userEvent.setup();
-    render(
-      <AttributeEditor
-        attribute={initialAttributes[2]!}
-        linkedCount={1}
-        onSave={vi.fn()}
-        onCancel={vi.fn()}
-      />
-    );
-    await user.selectOptions(screen.getByRole('combobox', { name: '값 형식' }), 'STRING');
-    expect(screen.getByRole('combobox', { name: '값 형식' })).toHaveValue('INT');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-});
-
-describe('선택과 비동기 작업', () => {
-  it('속성 저장 중 중복 저장을 막고 실패 뒤 같은 입력으로 다시 저장한다', async () => {
-    const user = userEvent.setup();
-    let release!: (error: string) => void;
-    const gate = new Promise<string>((resolve) => {
-      release = resolve;
-    });
-    const onSave = vi.fn().mockReturnValueOnce(gate).mockResolvedValueOnce(undefined);
-    render(
-      <AttributeEditor
-        attribute={initialAttributes[0]!}
-        linkedCount={2}
-        onSave={onSave}
-        onCancel={vi.fn()}
-      />
-    );
-    const name = screen.getByRole('textbox', { name: /속성 이름/ });
-    await user.clear(name);
-    await user.type(name, '재시도할 이름');
-    await user.click(screen.getByRole('button', { name: '변경 내용 확인' }));
-    const dialog = within(screen.getByRole('dialog'));
-    const save = dialog.getByRole('button', { name: '변경 저장' });
-    await user.click(save);
-    try {
-      expect(save).toBeDisabled();
-      expect(dialog.getByRole('button', { name: '다시 편집' })).toBeDisabled();
-      await user.click(save);
-      expect(onSave).toHaveBeenCalledTimes(1);
-    } finally {
-      release('저장 실패');
-    }
-    expect(await dialog.findByRole('alert')).toHaveTextContent('저장 실패');
-    expect(name).toHaveValue('재시도할 이름');
-    await user.click(save);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(onSave).toHaveBeenCalledTimes(2);
-    expect(onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({ displayName: '재시도할 이름' })
-    );
-  });
-
-  it('다른 페이지 선택을 보존하고 현재 페이지 전체 해제는 현재 페이지만 바꾼다', async () => {
-    const user = await renderPage();
-    const request = vi
-      .fn()
-      .mockReturnValue(HttpResponse.json(wrap({ added: 1, skipped: 0, createdIds: [9] })));
-    server.use(
-      http.post(`${base}/mappings/batch`, async ({ request: req }) => request(await req.json()))
-    );
-    await user.click(screen.getByRole('tab', { name: '속성 연결' }));
-    await user.click(await screen.findByRole('checkbox', { name: `${alcohols[0]!.name} 선택` }));
-    await user.click(screen.getByRole('button', { name: '다음' }));
-    await screen.findByRole('checkbox', { name: `${alcohols[1]!.name} 선택` });
-    await user.click(await screen.findByRole('checkbox', { name: '현재 목록 전체 선택' }));
-    await user.click(screen.getByRole('checkbox', { name: '현재 목록 전체 선택' }));
-    await user.click(screen.getByRole('checkbox', { name: /스모키/ }));
-    await user.click(screen.getByRole('button', { name: '1쌍 연결 검토' }));
-    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'smoky');
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '연결 적용' }));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith({
-        items: [{ alcoholId: alcohols[0]!.id, attributeId: 102, value: 'smoky' }],
-      })
-    );
-  });
-
-  it('연결 검토에서 페이지 밖에 보존된 선택 위스키의 이름과 ID를 확인한다', async () => {
-    const user = await renderPage();
-    await user.click(screen.getByRole('tab', { name: '속성 연결' }));
-    await user.click(await screen.findByRole('checkbox', { name: `${alcohols[0]!.name} 선택` }));
-    await user.click(screen.getByRole('button', { name: '다음' }));
-    await screen.findByRole('checkbox', { name: `${alcohols[1]!.name} 선택` });
-    await user.click(screen.getByRole('checkbox', { name: /스모키/ }));
-    await user.click(screen.getByRole('button', { name: '1쌍 연결 검토' }));
-    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'smoky');
-    const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText(alcohols[0]!.name)).toBeInTheDocument();
-    expect(dialog.getByText(`#${alcohols[0]!.id}`)).toBeInTheDocument();
-  });
-
-  it('연결 요청 중 중복 제출을 막고 실패 뒤 선택과 검토를 유지해 재시도한다', async () => {
-    const user = await renderPage();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let requests = 0;
-    server.use(
-      http.post(`${base}/mappings/batch`, async () => {
-        requests += 1;
-        if (requests === 1) {
-          await gate;
-          return HttpResponse.json(
-            { success: false, errors: [{ message: '연결 저장 실패' }] },
-            { status: 500 }
-          );
-        }
-        return HttpResponse.json(wrap({ added: 1, skipped: 0, createdIds: [9] }));
-      })
-    );
-    await user.click(screen.getByRole('tab', { name: '속성 연결' }));
-    await user.click(await screen.findByRole('checkbox', { name: `${alcohols[0]!.name} 선택` }));
-    await user.click(screen.getByRole('checkbox', { name: /스모키/ }));
-    await user.click(screen.getByRole('button', { name: '1쌍 연결 검토' }));
-    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'smoky');
-    const dialog = within(screen.getByRole('dialog'));
-    const apply = dialog.getByRole('button', { name: '연결 적용' });
-    await user.click(apply);
-    await waitFor(() => expect(requests).toBe(1));
-    try {
-      expect(apply).toBeDisabled();
-      expect(dialog.getByRole('button', { name: '취소' })).toBeDisabled();
-      await user.click(apply);
-      expect(requests).toBe(1);
-    } finally {
-      release();
-    }
-    expect(await dialog.findByRole('alert')).toHaveTextContent('연결 저장 실패');
-    expect(apply).toBeEnabled();
-    await user.click(apply);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(requests).toBe(2);
-  });
-
-  it('최초 조회 중 빈 목록 대신 로딩을 표시하고 실패하면 다시 조회한다', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let failed = true;
-    server.use(
-      http.get(base, async () => {
-        if (failed) {
-          await gate;
-          return HttpResponse.json(
-            { success: false, errors: [{ message: '목록 조회 실패' }] },
-            { status: 500 }
-          );
-        }
-        return HttpResponse.json(wrap(attributes));
-      })
-    );
-    const user = userEvent.setup();
-    render(<AlcoholAttributeVariantA />);
-    try {
-      expect(screen.getByText('서버 데이터를 불러오는 중입니다.')).toBeInTheDocument();
-      expect(screen.queryByText('등록된 속성이 없습니다.')).not.toBeInTheDocument();
-    } finally {
-      release();
-    }
-    expect(await screen.findByRole('alert')).toHaveTextContent('목록 조회 실패');
-    failed = false;
-    await user.click(screen.getByRole('button', { name: '다시 조회' }));
-    expect(await screen.findByRole('textbox', { name: /속성 이름/ })).toHaveValue('선물용');
   });
 });
 
