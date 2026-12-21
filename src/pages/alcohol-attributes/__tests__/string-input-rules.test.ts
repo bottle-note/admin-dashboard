@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inputFormats, inputFormatLabel } from '../variants/a/string-input-rules';
+import { inputFormats, inputFormatLabel } from '../string-input-rules';
 
 it.each([
   ['[a-z]+', 'whisky', ['Whisky', 'whisky1', 'whisky_note']],
@@ -17,7 +17,7 @@ it.each([
 });
 
 it('문자 조합과 첫 글자 및 길이를 생성하고 다시 복원한다', async () => {
-  const { buildInputPattern, parseInputPattern } = await import('../variants/a/string-input-rules');
+  const { buildInputPattern, parseInputPattern } = await import('../string-input-rules');
   const rule = {
     characters: ['lower', 'digit', 'underscore'],
     first: 'lower',
@@ -34,7 +34,7 @@ it('문자 조합과 첫 글자 및 길이를 생성하고 다시 복원한다',
   expect(regex.test('a'.repeat(65))).toBe(false);
 });
 it('기존 프리셋을 복원하고 알 수 없는 Java 패턴은 변환하지 않는다', async () => {
-  const { parseInputPattern } = await import('../variants/a/string-input-rules');
+  const { parseInputPattern } = await import('../string-input-rules');
   for (const format of inputFormats.filter((item) => item.pattern))
     expect(parseInputPattern(format.pattern)).not.toBeNull();
   expect(parseInputPattern('\\p{L}{2,10}')).toBeNull();
@@ -42,7 +42,7 @@ it('기존 프리셋을 복원하고 알 수 없는 Java 패턴은 변환하지 
 
 it('한글·띄어쓰기·하이픈을 조합하고 길이 오류는 거부한다', async () => {
   const { buildInputPattern, inputRuleError, parseInputPattern } =
-    await import('../variants/a/string-input-rules');
+    await import('../string-input-rules');
   const rule = {
     characters: ['korean', 'space', 'hyphen'],
     first: 'any',

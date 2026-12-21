@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
-import { AttributeGraphPanel } from '../variants/a/AttributeGraphPanel';
-vi.mock('../variants/a/RelationshipCanvas', () => import('@/test/mocks/relationship-canvas'));
+import { AttributeGraphPanel } from '../graph/AttributeGraphPanel';
+vi.mock('../graph/RelationshipCanvas', () => import('@/test/mocks/relationship-canvas'));
 const definition = (id: number, key: string, displayName: string) => ({
   id,
   key,
@@ -152,7 +152,7 @@ it('숫자 범위는 검증한 하한·상한 조건 두 개로 추가한다', a
       HttpResponse.json(wrap({ items: [], hasNext: false }))
     )
   );
-  const { GraphConditionForm } = await import('../variants/a/GraphConditionForm');
+  const { GraphConditionForm } = await import('../graph/GraphConditionForm');
   render(
     <GraphConditionForm
       attributes={[
@@ -210,8 +210,7 @@ it('집계 API 실패를 빈 결과나 현재 페이지 개수로 대체하지 �
       HttpResponse.json({ message: 'unavailable' }, { status: 503 })
     )
   );
-  const { AttributeRefinementCandidates } =
-    await import('../variants/a/AttributeRefinementCandidates');
+  const { AttributeRefinementCandidates } = await import('../graph/AttributeRefinementCandidates');
   render(
     <AttributeRefinementCandidates search={{ conditions: [] }} onAdd={vi.fn()} disabled={false} />
   );
@@ -341,7 +340,7 @@ it('후보 패널에서 숫자 연산자를 선택하면 기존 조건과 함께
 });
 
 it('조건 토큰을 편집하면 다른 조건을 유지하며 해당 조건만 교체한다', async () => {
-  const { AttributeConditionTokens } = await import('../variants/a/AttributeConditionTokens');
+  const { AttributeConditionTokens } = await import('../graph/AttributeConditionTokens');
   const onChange = vi.fn();
   server.use(
     http.get('/admin/api/v1/alcohols/attributes', () =>

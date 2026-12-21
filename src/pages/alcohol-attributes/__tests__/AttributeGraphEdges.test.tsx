@@ -6,13 +6,13 @@ import { http, HttpResponse } from 'msw';
 import type { GraphData } from '@antv/g6';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
-import { AttributeRelationshipGraph } from '../variants/a/AttributeRelationshipGraph';
-import { displayValue, type Attribute } from '../variants/a/attribute-model';
+import { AttributeRelationshipGraph } from '../graph/AttributeRelationshipGraph';
+import { displayValue, type Attribute } from '../graph/attribute-model';
 import { initialAttributes, alcohols } from './fixtures';
 
 // Inspect the actual canvas input without requiring a browser or a rendering engine.
 const canvas = vi.hoisted(() => ({ data: null as GraphData | null }));
-vi.mock('../variants/a/RelationshipCanvas', async () => {
+vi.mock('../graph/RelationshipCanvas', async () => {
   const { RelationshipCanvas: Canvas } = await import('@/test/mocks/relationship-canvas');
   return {
     RelationshipCanvas: (props: {

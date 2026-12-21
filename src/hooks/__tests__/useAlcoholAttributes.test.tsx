@@ -9,8 +9,8 @@ import {
   useAlcoholAttributes,
   useAlcoholAttributeUpdate,
   useAttributeSummary,
-  useAttributeLink,
-  useAttributeUnlink,
+  useAttributeBulkLink,
+  useAlcoholAttributeValuesSave,
 } from '../useAlcoholAttributes';
 
 const base = '/admin/api/v1/alcohols/attributes';
@@ -162,8 +162,8 @@ describe('속성 API 데이터 흐름', () => {
     const { result } = renderHook(
       () => ({
         list: useAttributeSummary([12]),
-        link: useAttributeLink(),
-        unlink: useAttributeUnlink(),
+        link: useAttributeBulkLink(),
+        save: useAlcoholAttributeValuesSave(),
       }),
       { wrapper: wrapper() }
     );
@@ -179,7 +179,7 @@ describe('속성 API 데이터 흐름', () => {
         skipped: 1,
         createdIds: [],
       });
-      await result.current.unlink.mutateAsync(8);
+      await result.current.save.mutateAsync({ adds: [], updates: [], unlinks: [8] });
     });
     await waitFor(() => expect(result.current.list.data?.[0]?.mappings).toEqual([]));
   });

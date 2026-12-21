@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from '@/test/test-utils';
-import { emptyAttribute } from '../variants/a/attribute-model';
+import { emptyAttribute } from '../graph/attribute-model';
 
 const attribute = {
   ...emptyAttribute,
@@ -14,7 +14,7 @@ const attribute = {
 };
 
 it('그래프 조건은 허용값을 선택하고 포함 검색은 자유 입력한다', async () => {
-  const { GraphConditionForm } = await import('../variants/a/GraphConditionForm');
+  const { GraphConditionForm } = await import('../graph/GraphConditionForm');
   const add = vi.fn();
   render(
     <GraphConditionForm

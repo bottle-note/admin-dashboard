@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GraphOptions, NodeData } from '@antv/g6';
-import { RelationshipCanvas } from '../variants/a/RelationshipCanvas';
+import { RelationshipCanvas } from '../graph/RelationshipCanvas';
 
 // G6 requires a real Canvas. Verify the React/renderer boundary here and physics in the browser.
 const engine = vi.hoisted(() => ({

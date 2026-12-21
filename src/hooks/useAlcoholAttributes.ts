@@ -1,5 +1,4 @@
-import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query';
-import { adminAlcoholService } from '@/services/admin-alcohol.service';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
 import {
@@ -8,7 +7,6 @@ import {
 } from '@/services/alcohol-attribute.service';
 import type {
   AttributeSearchParams,
-  ScenarioCandidateRequest,
   AlcoholCompoundSearchParams,
   AttributedAlcoholSearchParams,
   AttributeUpdateRequest,
@@ -49,14 +47,6 @@ export function useAlcoholAttributeUpdate() {
 export function useAlcoholAttributeBatchDelete() {
   return useApiMutation(service.deleteBatch, mutationOptions);
 }
-export function useAttributeLink() {
-  return useApiMutation(service.link, mutationOptions);
-}
-export function useAttributeUnlink() {
-  return useApiMutation(service.unlink, mutationOptions);
-}
-
-// 위스키 한 개의 추가·수정·해제를 순서대로 보낸다. 중간에 실패하면 남은 요청은 보내지 않는다.
 export function useAlcoholAttributeValuesSave() {
   const queryClient = useQueryClient();
   return useApiMutation(
@@ -123,21 +113,6 @@ export function useAttributeValueCounts(attribute: AlcoholAttribute | null, valu
   };
 }
 
-export function useAttributeAlcoholLookup(keyword: string, page: number, enabled: boolean) {
-  return useApiQuery(
-    [...keys.all, 'lookup', keyword, page],
-    () => adminAlcoholService.lookup({ keyword: keyword || undefined, page, size: 20 }),
-    { enabled }
-  );
-}
-
-export function useAttributeMappingUpdate() {
-  return useApiMutation(
-    ({ id, value }: { id: number; value: string }) => service.updateMapping(id, value),
-    mutationOptions
-  );
-}
-
 export function useCompoundAlcoholSearch(params: AlcoholCompoundSearchParams, enabled = true) {
   return useApiQuery(
     keys.compound(params),
@@ -181,31 +156,5 @@ export function useAttributeGraph(
     enabled,
     retry: false,
     showErrorToast: false,
-  });
-}
-
-export function useScenarioCandidates(
-  groupId: number,
-  params: ScenarioCandidateRequest,
-  enabled = true
-) {
-  return useInfiniteQuery({
-    queryKey: keys.candidates(groupId, params),
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      service.candidates(
-        groupId,
-        {
-          ...params,
-          page: pageParam,
-          size: 25,
-          nextQuestion: pageParam === 0 ? params.nextQuestion : undefined,
-        },
-        signal
-      ),
-    getNextPageParam: (last) => (last.meta.hasNext ? last.meta.page + 1 : undefined),
-    enabled,
-    staleTime: 60_000,
-    retry: false,
   });
 }

@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '@/test/test-utils';
 import { server } from '@/test/mocks/server';
-import { AttributeSearchBuilder } from '../variants/a/AttributeSearchBuilder';
-import { GraphConditionForm } from '../variants/a/GraphConditionForm';
+import { AttributeSearchBuilder } from '../graph/AttributeSearchBuilder';
+import { GraphConditionForm } from '../graph/GraphConditionForm';
 import type { AlcoholAttribute } from '@/types/api/alcohol-attribute.api';
 const attribute: AlcoholAttribute = {
   id: 1,

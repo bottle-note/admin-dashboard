@@ -1,7 +1,7 @@
 import type {
   Attribute as AttributeDefinition,
   Mapping as AttributeMapping,
-} from '../variants/a/attribute-model';
+} from '../graph/attribute-model';
 
 type Attribute = AttributeDefinition & { value: string };
 type Mapping = Omit<AttributeMapping, 'value'>;

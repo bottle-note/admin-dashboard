@@ -10,8 +10,8 @@ import type {
   AttributeMappingRequest,
 } from '@/types/api/alcohol-attribute.api';
 
-import { valueError } from './variants/a/attribute-model';
-import { inputFormatLabel } from './variants/a/string-input-rules';
+import { valueError } from './graph/attribute-model';
+import { inputFormatLabel } from './string-input-rules';
 
 /** 그룹이 없는 속성을 고르는 URL 값(groupId=none) */
 export const UNGROUPED = 'none';

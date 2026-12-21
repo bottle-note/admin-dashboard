@@ -96,16 +96,27 @@ export const tastingTagService = {
   /**
    * 테이스팅 태그에 위스키 벌크 연결
    */
-  connectAlcohols: async (tagId: number, alcoholIds: number[]): Promise<TastingTagAlcoholConnectionResponse> => {
+  connectAlcohols: async (
+    tagId: number,
+    alcoholIds: number[]
+  ): Promise<TastingTagAlcoholConnectionResponse> => {
     const endpoint = TastingTagApi.connectAlcohols.endpoint.replace(':id', String(tagId));
-    return apiClient.post<TastingTagAlcoholConnectionResponse, TastingTagAlcoholConnectionRequest>(endpoint, { alcoholIds });
+    return apiClient.post<TastingTagAlcoholConnectionResponse, TastingTagAlcoholConnectionRequest>(
+      endpoint,
+      { alcoholIds }
+    );
   },
 
   /**
    * 테이스팅 태그에서 위스키 벌크 연결 해제
    */
-  disconnectAlcohols: async (tagId: number, alcoholIds: number[]): Promise<TastingTagAlcoholConnectionResponse> => {
+  disconnectAlcohols: async (
+    tagId: number,
+    alcoholIds: number[]
+  ): Promise<TastingTagAlcoholConnectionResponse> => {
     const endpoint = TastingTagApi.disconnectAlcohols.endpoint.replace(':id', String(tagId));
-    return apiClient.delete<TastingTagAlcoholConnectionResponse>(endpoint, { data: { alcoholIds } });
+    return apiClient.delete<TastingTagAlcoholConnectionResponse>(endpoint, {
+      data: { alcoholIds },
+    });
   },
 };

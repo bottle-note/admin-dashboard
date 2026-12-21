@@ -37,7 +37,7 @@ import {
 } from '@/hooks/useAlcoholAttributes';
 import { useToast } from '@/hooks/useToast';
 import { isNonComposingEnterKey } from '@/lib/keyboard';
-import { CharacterRuleBuilder } from './variants/a/CharacterRuleBuilder';
+import { CharacterRuleBuilder } from './CharacterRuleBuilder';
 import { relationsPath, UNGROUPED } from './attribute-value';
 import {
   attributeDefaultValues,
