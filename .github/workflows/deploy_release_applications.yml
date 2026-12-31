@@ -304,41 +304,79 @@ jobs:
 
   update-production:
     name: update dashboard production image
-    if: github.event_name == 'release'
+    if: >-
+      github.event_name == 'release' &&
+      github.event.action == 'published' &&
+      needs.release-gate.outputs.deployment-source == 'github-release'
     needs:
       - release-gate
       - build-dashboard-image
     runs-on: ubuntu-latest
     steps:
-      - name: checkout code with submodules
+      - name: checkout deploy production overlay
         uses: actions/checkout@v7
         with:
-          submodules: true
+          repository: bottle-note/deploy
+          ref: refs/heads/main
+          path: gitops-deploy
+          sparse-checkout: /deploy/overlays/production/kustomization.yaml
+          sparse-checkout-cone-mode: false
           token: ${{ secrets.GIT_ACCESS_TOKEN }}
 
       - name: setup kustomize
         uses: imranismail/setup-kustomize@v3
 
-      - name: update production image tag
+      - name: record signed release image tag
+        working-directory: gitops-deploy
         env:
           REGISTRY: ${{ secrets.REGISTRY_ADDRESS }}
           IMAGE_TAG: ${{ needs.release-gate.outputs.image-tag }}
+          IMAGE_DIGEST: ${{ needs.build-dashboard-image.outputs.image-digest }}
         run: |
-          cd git.environment-variables
-          git checkout main
-          cd deploy/overlays/production
-          kustomize edit set image "bottlenote-admin-dashboard=${REGISTRY}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
+          set -euo pipefail
+          file=deploy/overlays/production/kustomization.yaml
+          [[ "$IMAGE_TAG" =~ ^dashboard_[0-9]+\.[0-9]+\.[0-9]+$ && "${#IMAGE_TAG}" -le 128 ]] || {
+            echo "::error::expected a dashboard GitHub Release image tag"
+            exit 1
+          }
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "::error::build job did not report a valid signed image digest"
+            exit 1
+          }
+          [[ "$(git rev-parse --show-toplevel)" == "$PWD" &&
+             "$(git config --get remote.origin.url)" == "https://github.com/bottle-note/deploy" &&
+             "$(git symbolic-ref HEAD)" == "refs/heads/main" ]] || {
+            echo "::error::expected a separate checkout of bottle-note/deploy main"
+            exit 1
+          }
+          if [[ ! -f "$file" || -L "$file" ]] || ! git ls-files --error-unmatch -- "$file" >/dev/null; then
+            echo "::error::missing tracked production kustomization in bottle-note/deploy main"
+            exit 1
+          fi
+          if ! yq -e '.kind == "Kustomization" and
+            ([.images[] | select(.name == strenv(IMAGE_NAME))] | length == 1)' "$file" >/dev/null; then
+            echo "::error::production kustomization must contain exactly one dashboard image"
+            exit 1
+          fi
+          entry='.images[] | select(.name == strenv(IMAGE_NAME))'
+          [[ -n "$REGISTRY" && "$(yq "$entry | .newName" "$file")" == "$REGISTRY/$IMAGE_NAME" ]] || {
+            echo "::error::production kustomization dashboard image does not match the configured image"
+            exit 1
+          }
 
-      - name: commit and push with retry
-        run: |
-          cd git.environment-variables
+          if yq -e "$entry | .newTag == strenv(IMAGE_TAG) and (has(\"digest\") | not)" "$file" >/dev/null; then
+            exit 0
+          fi
+          # A channel digest would take precedence over the immutable release tag.
+          (
+            cd deploy/overlays/production
+            kustomize edit set image "$IMAGE_NAME=$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+          )
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add deploy/overlays/production/kustomization.yaml
-          git diff --staged --quiet && exit 0
-          git commit -m "chore(dashboard): update production image tag to ${{ needs.release-gate.outputs.image-tag }}"
-          for i in {1..5}; do
-            git pull --rebase origin main && git push origin main && exit 0
-            sleep $((i * 2))
-          done
-          exit 1
+          git add -- "$file"
+          git commit -m "chore(dashboard): update production image tag to $IMAGE_TAG" -- "$file"
+          git push origin HEAD:refs/heads/main || {
+            echo "::error::could not push deploy main; check the existing token's write access and whether main advanced"
+            exit 1
+          }
